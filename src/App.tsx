@@ -4,11 +4,12 @@ import {
   Plus, Play, Heart, Star, Clock3, ChevronRight, ChevronLeft, Send, WandSparkles,
   Volume2, SkipBack, SkipForward, Shuffle, Repeat2, MoreHorizontal, Trophy,
   Flame, Check, X, Copy, Bookmark, SlidersHorizontal, CalendarDays, MessageCircle,
-  ArrowUpRight, Film, Headphones, Zap, CircleHelp
+  ArrowUpRight, Film, Headphones, Zap, CircleHelp, Link2
 } from 'lucide-react'
 
 type Page = 'discover' | 'rooms' | 'music' | 'games' | 'lumi'
-type Movie = { id:number; title:string; year:string; genre:string; rating:string; runtime:string; poster:string; backdrop:string; description:string; tag:string; languageCode?:string; languageName?:string; freeAvailable?:boolean }\ntype LanguageOption = { iso_639_1:string; english_name:string; name:string }
+type Movie = { id:number; title:string; year:string; genre:string; rating:string; runtime:string; poster:string; backdrop:string; description:string; tag:string; languageCode?:string; languageName?:string; freeAvailable?:boolean }
+type LanguageOption = { iso_639_1:string; english_name:string; name:string }
 
 const movies: Movie[] = [
   { id:1,title:'Past Lives',year:'2023',genre:'Romance · Drama',rating:'8.0',runtime:'1h 45m',poster:'https://image.tmdb.org/t/p/w500/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg',backdrop:'https://image.tmdb.org/t/p/w1280/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg',description:'Two deeply connected childhood friends are wrested apart after one family emigrates from South Korea.',tag:'THE FEEL-EVERYTHING PICK' },
@@ -36,12 +37,23 @@ const quiz = [
 function App() {
   const [page,setPage] = useState<Page>('discover')
   const [query,setQuery] = useState('')
-  const [genre,setGenre] = useState('All vibes')\n  const [language,setLanguage] = useState('all')\n  const [languages,setLanguages] = useState<LanguageOption[]>([])\n  const [region,setRegion] = useState('SG')\n  const [freeOnly,setFreeOnly] = useState(false)\n  const [remoteMovies,setRemoteMovies] = useState<Movie[]>([])\n  const [catalogLoading,setCatalogLoading] = useState(false)\n  const [catalogError,setCatalogError] = useState('')
+  const [genre,setGenre] = useState('All vibes')
+  const [language,setLanguage] = useState('all')
+  const [languages,setLanguages] = useState<LanguageOption[]>([])
+  const [region,setRegion] = useState('SG')
+  const [freeOnly,setFreeOnly] = useState(false)
+  const [remoteMovies,setRemoteMovies] = useState<Movie[]>([])
+  const [catalogLoading,setCatalogLoading] = useState(false)
+  const [catalogError,setCatalogError] = useState('')
   const [saved,setSaved] = useState<number[]>([2,4])
   const [watchlistOnly,setWatchlistOnly] = useState(false)
   const [activeMovie,setActiveMovie] = useState<Movie>(movies[1])
   const [roomVote,setRoomVote] = useState<number|null>(null)
-  const [roomTab,setRoomTab] = useState('Tonight')\n  const [showJoin,setShowJoin] = useState(false)\n  const [joinCode,setJoinCode] = useState('')\n  const [roomMessages,setRoomMessages] = useState<string[]>(['Pari: Wait, has anyone actually seen this one?'])\n  const [roomMessage,setRoomMessage] = useState('')
+  const [roomTab,setRoomTab] = useState('Tonight')
+  const [showJoin,setShowJoin] = useState(false)
+  const [joinCode,setJoinCode] = useState('')
+  const [roomMessages,setRoomMessages] = useState<string[]>(['Pari: Wait, has anyone actually seen this one?'])
+  const [roomMessage,setRoomMessage] = useState('')
   const [roomCode,setRoomCode] = useState('SCN-482')
   const [copied,setCopied] = useState(false)
   const [queue,setQueue] = useState(tracks.slice(0,3))
@@ -55,7 +67,8 @@ function App() {
   const [message,setMessage] = useState('')
   const [mood,setMood] = useState('A little bit of everything')
   const [toast,setToast] = useState('')
-  const catalog = remoteMovies.length ? remoteMovies : movies\n  const filtered = useMemo(()=>catalog.filter(m=>(!watchlistOnly || saved.includes(m.id)) && (m.title.toLowerCase().includes(query.toLowerCase()) || m.genre.toLowerCase().includes(query.toLowerCase())) && (genre==='All vibes'||m.genre.toLowerCase().includes(genre.toLowerCase())) && (!freeOnly || m.freeAvailable)),[catalog,query,genre,watchlistOnly,saved,freeOnly])
+  const catalog = remoteMovies.length ? remoteMovies : movies
+  const filtered = useMemo(()=>catalog.filter(m=>(!watchlistOnly || saved.includes(m.id)) && (m.title.toLowerCase().includes(query.toLowerCase()) || m.genre.toLowerCase().includes(query.toLowerCase())) && (genre==='All vibes'||m.genre.toLowerCase().includes(genre.toLowerCase())) && (!freeOnly || m.freeAvailable)),[catalog,query,genre,watchlistOnly,saved,freeOnly])
   const notify = (s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),2200)}
   const tmdbKey = import.meta.env.VITE_TMDB_API_KEY as string | undefined
   useEffect(()=>{if(!tmdbKey)return;fetch('https://api.themoviedb.org/3/configuration/languages?api_key='+tmdbKey).then(r=>{if(!r.ok)throw new Error('Language request failed');return r.json()}).then((data:LanguageOption[])=>setLanguages(data.filter(x=>x.iso_639_1).sort((a,b)=>a.english_name.localeCompare(b.english_name)))).catch(()=>setCatalogError('TMDB language list could not load. Check your API key.'))},[tmdbKey])
