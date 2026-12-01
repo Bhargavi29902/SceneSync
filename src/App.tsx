@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Clapperboard, Compass, Users, Music2, Gamepad2, Sparkles, Search, Bell,
   Plus, Play, Heart, Star, Clock3, ChevronRight, ChevronLeft, Send, WandSparkles,
@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 
 type Page = 'discover' | 'rooms' | 'music' | 'games' | 'lumi'
-type Movie = { id:number; title:string; year:string; genre:string; rating:string; runtime:string; poster:string; backdrop:string; description:string; tag:string }
+type Movie = { id:number; title:string; year:string; genre:string; rating:string; runtime:string; poster:string; backdrop:string; description:string; tag:string; languageCode?:string; languageName?:string; freeAvailable?:boolean }\ntype LanguageOption = { iso_639_1:string; english_name:string; name:string }
 
 const movies: Movie[] = [
   { id:1,title:'Past Lives',year:'2023',genre:'Romance · Drama',rating:'8.0',runtime:'1h 45m',poster:'https://image.tmdb.org/t/p/w500/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg',backdrop:'https://image.tmdb.org/t/p/w1280/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg',description:'Two deeply connected childhood friends are wrested apart after one family emigrates from South Korea.',tag:'THE FEEL-EVERYTHING PICK' },
@@ -36,12 +36,12 @@ const quiz = [
 function App() {
   const [page,setPage] = useState<Page>('discover')
   const [query,setQuery] = useState('')
-  const [genre,setGenre] = useState('All vibes')
+  const [genre,setGenre] = useState('All vibes')\n  const [language,setLanguage] = useState('all')\n  const [languages,setLanguages] = useState<LanguageOption[]>([])\n  const [region,setRegion] = useState('SG')\n  const [freeOnly,setFreeOnly] = useState(false)\n  const [remoteMovies,setRemoteMovies] = useState<Movie[]>([])\n  const [catalogLoading,setCatalogLoading] = useState(false)\n  const [catalogError,setCatalogError] = useState('')
   const [saved,setSaved] = useState<number[]>([2,4])
   const [watchlistOnly,setWatchlistOnly] = useState(false)
   const [activeMovie,setActiveMovie] = useState<Movie>(movies[1])
   const [roomVote,setRoomVote] = useState<number|null>(null)
-  const [roomTab,setRoomTab] = useState('Tonight')
+  const [roomTab,setRoomTab] = useState('Tonight')\n  const [showJoin,setShowJoin] = useState(false)\n  const [joinCode,setJoinCode] = useState('')\n  const [roomMessages,setRoomMessages] = useState<string[]>(['Pari: Wait, has anyone actually seen this one?'])\n  const [roomMessage,setRoomMessage] = useState('')
   const [roomCode,setRoomCode] = useState('SCN-482')
   const [copied,setCopied] = useState(false)
   const [queue,setQueue] = useState(tracks.slice(0,3))
@@ -55,8 +55,14 @@ function App() {
   const [message,setMessage] = useState('')
   const [mood,setMood] = useState('A little bit of everything')
   const [toast,setToast] = useState('')
-  const filtered = useMemo(()=>movies.filter(m=>(!watchlistOnly || saved.includes(m.id)) && (m.title.toLowerCase().includes(query.toLowerCase()) || m.genre.toLowerCase().includes(query.toLowerCase())) && (genre==='All vibes'||m.genre.toLowerCase().includes(genre.toLowerCase()))),[query,genre,watchlistOnly,saved])
+  const catalog = remoteMovies.length ? remoteMovies : movies\n  const filtered = useMemo(()=>catalog.filter(m=>(!watchlistOnly || saved.includes(m.id)) && (m.title.toLowerCase().includes(query.toLowerCase()) || m.genre.toLowerCase().includes(query.toLowerCase())) && (genre==='All vibes'||m.genre.toLowerCase().includes(genre.toLowerCase())) && (!freeOnly || m.freeAvailable)),[catalog,query,genre,watchlistOnly,saved,freeOnly])
   const notify = (s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),2200)}
+  const tmdbKey = import.meta.env.VITE_TMDB_API_KEY as string | undefined
+  useEffect(()=>{if(!tmdbKey)return;fetch('https://api.themoviedb.org/3/configuration/languages?api_key='+tmdbKey).then(r=>{if(!r.ok)throw new Error('Language request failed');return r.json()}).then((data:LanguageOption[])=>setLanguages(data.filter(x=>x.iso_639_1).sort((a,b)=>a.english_name.localeCompare(b.english_name)))).catch(()=>setCatalogError('TMDB language list could not load. Check your API key.'))},[tmdbKey])
+  useEffect(()=>{if(!tmdbKey)return;let cancelled=false;setCatalogLoading(true);setCatalogError('');const params=new URLSearchParams({api_key:tmdbKey,include_adult:'false',sort_by:'popularity.desc',page:'1',watch_region:region});if(language!=='all')params.set('with_original_language',language);if(freeOnly)params.set('with_watch_monetization_types','free|ads');fetch('https://api.themoviedb.org/3/discover/movie?'+params.toString()).then(r=>{if(!r.ok)throw new Error('Movie request failed');return r.json()}).then(data=>{if(cancelled)return;const mapped:Movie[]=(data.results||[]).map((m:any)=>({id:m.id,title:m.title||m.original_title||'Untitled',year:(m.release_date||'').slice(0,4),genre:'Film',rating:Number(m.vote_average||0).toFixed(1),runtime:'Runtime varies',poster:m.poster_path?'https://image.tmdb.org/t/p/w500'+m.poster_path:'',backdrop:m.backdrop_path?'https://image.tmdb.org/t/p/w1280'+m.backdrop_path:'',description:m.overview||'No synopsis available.',tag:'GLOBAL CATALOGUE',languageCode:m.original_language,languageName:languages.find(l=>l.iso_639_1===m.original_language)?.english_name||m.original_language,freeAvailable:freeOnly}));setRemoteMovies(mapped);if(mapped.length)setActiveMovie(mapped[0])}).catch(()=>{if(!cancelled)setCatalogError('Could not load TMDB results. Showing sample titles instead.')}).finally(()=>{if(!cancelled)setCatalogLoading(false)});return()=>{cancelled=true}},[tmdbKey,language,region,freeOnly,languages])
+  const joinRoom = ()=>{const code=joinCode.trim().toUpperCase();if(!/^SCN-[0-9]{3}$/.test(code)){notify('Enter a room code like SCN-482');return}setRoomCode(code);setShowJoin(false);setJoinCode('');notify('Joined '+code+' in demo mode')}
+  const sendRoomMessage = ()=>{if(!roomMessage.trim())return;setRoomMessages(v=>[...v,'You: '+roomMessage.trim()]);setRoomMessage('')}
+
   const toggleSave = (id:number)=>setSaved(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id])
   const nav = [{id:'discover' as Page,label:'Discover',icon:Compass},{id:'rooms' as Page,label:'Watch rooms',icon:Users},{id:'music' as Page,label:'Music lounge',icon:Music2},{id:'games' as Page,label:'Game zone',icon:Gamepad2},{id:'lumi' as Page,label:'Ask Lumi',icon:Sparkles}]
   const sendMessage = ()=>{
