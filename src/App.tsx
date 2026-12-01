@@ -29,6 +29,8 @@ const quiz = [
   {q:'Which film features the fictional country of Wakanda?',opts:['Dune','Black Panther','Tenet','Arrival'],answer:1,why:'Wakanda is the hidden, technologically advanced nation at the heart of Black Panther.'},
   {q:'Who directed the film “Get Out”?',opts:['Jordan Peele','Ari Aster','Ryan Coogler','Greta Gerwig'],answer:0,why:'Get Out was the 2017 directorial debut of Jordan Peele.'},
   {q:'In “Finding Nemo”, what kind of fish is Dory?',opts:['Clownfish','Angelfish','Blue tang','Butterflyfish'],answer:2,why:'Dory is a regal blue tang, voiced by Ellen DeGeneres.'},
+  {q:'Which movie features the quote “Why so serious?”',opts:['Joker','The Dark Knight','Heat','Inception'],answer:1,why:'The line is associated with Heath Ledger’s Joker in The Dark Knight.'},
+  {q:'What is the name of the kingdom in Frozen?',opts:['Corona','Arendelle','Genovia','Narnia'],answer:1,why:'The story of Frozen takes place in the kingdom of Arendelle.'},
 ]
 
 function App() {
@@ -36,6 +38,7 @@ function App() {
   const [query,setQuery] = useState('')
   const [genre,setGenre] = useState('All vibes')
   const [saved,setSaved] = useState<number[]>([2,4])
+  const [watchlistOnly,setWatchlistOnly] = useState(false)
   const [activeMovie,setActiveMovie] = useState<Movie>(movies[1])
   const [roomVote,setRoomVote] = useState<number|null>(null)
   const [roomTab,setRoomTab] = useState('Tonight')
@@ -52,7 +55,7 @@ function App() {
   const [message,setMessage] = useState('')
   const [mood,setMood] = useState('A little bit of everything')
   const [toast,setToast] = useState('')
-  const filtered = useMemo(()=>movies.filter(m=>(m.title.toLowerCase().includes(query.toLowerCase()) || m.genre.toLowerCase().includes(query.toLowerCase())) && (genre==='All vibes'||m.genre.toLowerCase().includes(genre.toLowerCase()))),[query,genre])
+  const filtered = useMemo(()=>movies.filter(m=>(!watchlistOnly || saved.includes(m.id)) && (m.title.toLowerCase().includes(query.toLowerCase()) || m.genre.toLowerCase().includes(query.toLowerCase())) && (genre==='All vibes'||m.genre.toLowerCase().includes(genre.toLowerCase()))),[query,genre,watchlistOnly,saved])
   const notify = (s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),2200)}
   const toggleSave = (id:number)=>setSaved(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id])
   const nav = [{id:'discover' as Page,label:'Discover',icon:Compass},{id:'rooms' as Page,label:'Watch rooms',icon:Users},{id:'music' as Page,label:'Music lounge',icon:Music2},{id:'games' as Page,label:'Game zone',icon:Gamepad2},{id:'lumi' as Page,label:'Ask Lumi',icon:Sparkles}]
@@ -90,9 +93,9 @@ function App() {
             <div className="feature-content"><span className="feature-tag"><Flame size={12}/> TONIGHT'S FEATURE</span><h2>{activeMovie.title}</h2><div className="movie-meta"><span>{activeMovie.year}</span><span>·</span><span>{activeMovie.genre}</span><span>·</span><Star size={13} fill="currentColor"/><b>{activeMovie.rating}</b></div><p>{activeMovie.description}</p><div className="feature-actions"><button className="primary-button" onClick={()=>{setPage('rooms');setRoomVote(null)}}><Users size={16}/> Take it to the room</button><button className={saved.includes(activeMovie.id)?'secondary-button is-saved':'secondary-button'} onClick={()=>toggleSave(activeMovie.id)}>{saved.includes(activeMovie.id)?<Check size={16}/>:<Bookmark size={16}/>} {saved.includes(activeMovie.id)?'In your list':'Save for later'}</button></div></div>
             <div className="feature-index"><span>SCENE / 0{activeMovie.id}</span><span>CURATED FOR YOUR CREW</span></div>
           </div>
-          <div className="section-heading"><div><span className="eyebrow-mini">THE GOOD STUFF</span><h3>Pick your next <em>obsession.</em></h3></div><div className="catalog-tools"><div className="search-box"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a film..."/></div><select value={genre} onChange={e=>setGenre(e.target.value)}><option>All vibes</option><option>Drama</option><option>Comedy</option><option>Sci-fi</option><option>Animation</option><option>Mystery</option></select></div></div>
-          <div className="movie-grid">{filtered.map((m,i)=><article className="movie-card" key={m.id}><button className="poster-button" onClick={()=>setActiveMovie(m)}><img src={m.poster} alt={m.title}/><span className="poster-overlay"><Play size={19} fill="currentColor"/></span><span className="poster-rating"><Star size={11} fill="currentColor"/>{m.rating}</span></button><div className="movie-card-info"><div><b>{m.title}</b><small>{m.year} · {m.genre}</small></div><button className={saved.includes(m.id)?'heart-button saved':'heart-button'} onClick={()=>toggleSave(m.id)} aria-label="Save movie"><Heart size={17} fill={saved.includes(m.id)?'currentColor':'none'}/></button></div></article>)}</div>
-          {filtered.length===0&&<div className="empty-state">No films in this mood yet. Try another search.</div>}
+          <div className="section-heading"><div><span className="eyebrow-mini">THE GOOD STUFF</span><h3>{watchlistOnly?'Your saved':'Pick your next'} <em>{watchlistOnly?'films.':'obsession.'}</em></h3></div><div className="catalog-tools"><div className="search-box"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a film..."/></div><select value={genre} onChange={e=>setGenre(e.target.value)}><option>All vibes</option><option>Drama</option><option>Comedy</option><option>Sci-fi</option><option>Animation</option><option>Mystery</option></select></div></div>
+          <div className="catalog-tabs"><button className={!watchlistOnly?'active':''} onClick={()=>setWatchlistOnly(false)}>Discover all</button><button className={watchlistOnly?'active':''} onClick={()=>setWatchlistOnly(true)}><Bookmark size={13}/> Watchlist ({saved.length})</button></div><div className="movie-grid">{filtered.map((m,i)=><article className="movie-card" key={m.id}><button className="poster-button" onClick={()=>setActiveMovie(m)}><img src={m.poster} alt={m.title}/><span className="poster-overlay"><Play size={19} fill="currentColor"/></span><span className="poster-rating"><Star size={11} fill="currentColor"/>{m.rating}</span></button><div className="movie-card-info"><div><b>{m.title}</b><small>{m.year} · {m.genre}</small></div><button className={saved.includes(m.id)?'heart-button saved':'heart-button'} onClick={()=>toggleSave(m.id)} aria-label="Save movie"><Heart size={17} fill={saved.includes(m.id)?'currentColor':'none'}/></button></div></article>)}</div>
+          {filtered.length===0&&<div className="empty-state">{watchlistOnly?'Your watchlist is empty. Save a film to keep it here.':'No films match that search. Try another search.'}</div>}
           <div className="saved-strip"><Bookmark size={16}/><span><b>{saved.length} films</b> saved to your watchlist</span><button onClick={()=>{setQuery('');notify('Showing all films in your discovery list')}}>View watchlist <ChevronRight size={15}/></button></div>
         </section>}
         {page==='rooms'&&<section className="rooms-page">
