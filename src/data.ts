@@ -229,8 +229,7 @@ export const sampleMovies: Movie[] = [
     languageCode: 'ta',
     languageName: 'Tamil',
     accent: '#2c4f6b',
-  },,
-
+  },
   {
     id: 107,
     title: 'Better Days',
