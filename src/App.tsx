@@ -1,143 +1,1644 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Clapperboard, Compass, Users, Music2, Gamepad2, Sparkles, Search, Bell,
-  Plus, Play, Heart, Star, Clock3, ChevronRight, ChevronLeft, Send, WandSparkles,
+  Plus, Play, Pause, Heart, Star, Clock3, ChevronRight, ChevronLeft, Send, WandSparkles,
   Volume2, SkipBack, SkipForward, Shuffle, Repeat2, MoreHorizontal, Trophy,
-  Flame, Check, X, Copy, Bookmark, SlidersHorizontal, CalendarDays, MessageCircle,
-  ArrowUpRight, Film, Headphones, Zap, CircleHelp, Link2
+  Flame, Check, X, Copy, Bookmark, CalendarDays, MessageCircle,
+  ArrowUpRight, Film, Headphones, Zap, CircleHelp, Link2, Trash2
 } from 'lucide-react'
+import {
+  type GameMode,
+  type LanguageOption,
+  type Movie,
+  type Page,
+  type Track,
+  buildLumiReply,
+  defaultLanguages,
+  extraTracks,
+  gameDecks,
+  genreLabels,
+  initialTracks,
+  pastNights,
+  sampleMovies,
+  vibeGenreIds,
+} from './data'
 
-type Page = 'discover' | 'rooms' | 'music' | 'games' | 'lumi'
-type Movie = { id:number; title:string; year:string; genre:string; rating:string; runtime:string; poster:string; backdrop:string; description:string; tag:string; languageCode?:string; languageName?:string; freeAvailable?:boolean; freeProviders?:string[]; watchLink?:string }
-type LanguageOption = { iso_639_1:string; english_name:string; name:string }
+const WATCHLIST_STORAGE_KEY = 'scenesync-watchlist-v2'
+const LEGACY_WATCHLIST_KEY = 'scenesync-watchlist'
 
-const movies: Movie[] = [
-  { id:1,title:'Past Lives',year:'2023',genre:'Romance · Drama',rating:'8.0',runtime:'1h 45m',poster:'https://image.tmdb.org/t/p/w500/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg',backdrop:'https://image.tmdb.org/t/p/w1280/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg',description:'Two deeply connected childhood friends are wrested apart after one family emigrates from South Korea.',tag:'THE FEEL-EVERYTHING PICK' },
-  { id:2,title:'Dune: Part Two',year:'2024',genre:'Sci-fi · Adventure',rating:'8.5',runtime:'2h 46m',poster:'https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',backdrop:'https://image.tmdb.org/t/p/w1280/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',description:'Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family.',tag:'BIG SCREEN ENERGY' },
-  { id:3,title:'The Grand Budapest Hotel',year:'2014',genre:'Comedy · Adventure',rating:'8.1',runtime:'1h 39m',poster:'https://image.tmdb.org/t/p/w500/eWdyYQreja6JGCzqHWXpWHDrrPo.jpg',backdrop:'https://image.tmdb.org/t/p/w1280/eWdyYQreja6JGCzqHWXpWHDrrPo.jpg',description:'A legendary concierge and his protégé become tangled in the theft of a priceless painting.',tag:'A LITTLE WHIMSICAL' },
-  { id:4,title:'Spider-Man: Across the Spider-Verse',year:'2023',genre:'Animation · Action',rating:'8.6',runtime:'2h 20m',poster:'https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg',backdrop:'https://image.tmdb.org/t/p/w1280/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg',description:'Miles Morales catapults across the multiverse, where he encounters a team of Spider-People.',tag:'VISUAL FEAST' },
-  { id:5,title:'Everything Everywhere All at Once',year:'2022',genre:'Sci-fi · Comedy',rating:'7.8',runtime:'2h 19m',poster:'https://image.tmdb.org/t/p/w500/w3LxiVYdWWRvEVdn5RYq6jIqkb1.jpg',backdrop:'https://image.tmdb.org/t/p/w1280/w3LxiVYdWWRvEVdn5RYq6jIqkb1.jpg',description:'An exhausted Chinese American woman is swept up in an insane adventure across the multiverse.',tag:'CHAOS, BUT MAKE IT ART' },
-  { id:6,title:'Knives Out',year:'2019',genre:'Mystery · Comedy',rating:'7.9',runtime:'2h 10m',poster:'https://image.tmdb.org/t/p/w500/pThyQovXQrw2m0s9x82twj48Jq4.jpg',backdrop:'https://image.tmdb.org/t/p/w1280/pThyQovXQrw2m0s9x82twj48Jq4.jpg',description:'A detective investigates the death of a patriarch at a wildly dysfunctional family gathering.',tag:'PLOT TWIST CENTRAL' },
-]
+function loadInitialWatchlist(): Movie[] {
+  try {
+    const rawV2 = localStorage.getItem(WATCHLIST_STORAGE_KEY)
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2)
+      if (Array.isArray(parsed)) return parsed
+    }
+    const rawLegacy = localStorage.getItem(LEGACY_WATCHLIST_KEY)
+    const legacyIds: number[] = rawLegacy ? JSON.parse(rawLegacy) : [2, 4]
+    if (Array.isArray(legacyIds)) {
+      return sampleMovies.filter((m) => legacyIds.includes(m.id))
+    }
+  } catch {
+    // Ignore corrupt localStorage entries and fall back to defaults.
+  }
+  return [sampleMovies[1], sampleMovies[3]]
+}
 
-const genreLabels:Record<number,string> = {28:'Action',12:'Adventure',16:'Animation',35:'Comedy',80:'Crime',99:'Documentary',18:'Drama',10751:'Family',14:'Fantasy',36:'History',27:'Horror',10402:'Music',9648:'Mystery',10749:'Romance',878:'Sci-fi',10770:'TV Movie',53:'Thriller',10752:'War',37:'Western'}
-
-const tracks = [
-  {title:'Sweet Disposition',artist:'The Temper Trap',time:'3:54',tone:'rose'},
-  {title:'The Less I Know The Better',artist:'Tame Impala',time:'3:36',tone:'gold'},
-  {title:'Space Song',artist:'Beach House',time:'5:20',tone:'blue'},
-  {title:'Glue Song',artist:'beabadoobee',time:'2: glue',tone:'pink'},
-]
-const quiz = [
-  {q:'Which film features the fictional country of Wakanda?',opts:['Dune','Black Panther','Tenet','Arrival'],answer:1,why:'Wakanda is the hidden, technologically advanced nation at the heart of Black Panther.'},
-  {q:'Who directed the film “Get Out”?',opts:['Jordan Peele','Ari Aster','Ryan Coogler','Greta Gerwig'],answer:0,why:'Get Out was the 2017 directorial debut of Jordan Peele.'},
-  {q:'In “Finding Nemo”, what kind of fish is Dory?',opts:['Clownfish','Angelfish','Blue tang','Butterflyfish'],answer:2,why:'Dory is a regal blue tang, voiced by Ellen DeGeneres.'},
-  {q:'Which movie features the quote “Why so serious?”',opts:['Joker','The Dark Knight','Heat','Inception'],answer:1,why:'The line is associated with Heath Ledger’s Joker in The Dark Knight.'},
-  {q:'What is the name of the kingdom in Frozen?',opts:['Corona','Arendelle','Genovia','Narnia'],answer:1,why:'The story of Frozen takes place in the kingdom of Arendelle.'},
-]
+function formatSeconds(sec: number): string {
+  const mins = Math.floor(sec / 60)
+  const rem = sec % 60
+  return `${mins}:${String(rem).padStart(2, '0')}`
+}
 
 function App() {
-  const [page,setPage] = useState<Page>('discover')
-  const [query,setQuery] = useState('')
-  const [genre,setGenre] = useState('All vibes')
-  const [language,setLanguage] = useState('all')
-  const [languages,setLanguages] = useState<LanguageOption[]>([])
-  const [region,setRegion] = useState('SG')
-  const [freeOnly,setFreeOnly] = useState(false)
-  const [catalogPage,setCatalogPage] = useState(1)
-  const [totalPages,setTotalPages] = useState(1)
-  const [remoteMovies,setRemoteMovies] = useState<Movie[]>([])
-  const [catalogLoading,setCatalogLoading] = useState(false)
-  const [catalogError,setCatalogError] = useState('')
-  const [saved,setSaved] = useState<number[]>(()=>{try{return JSON.parse(localStorage.getItem('scenesync-watchlist')||'[2,4]')}catch{return [2,4]}})
-  const [watchlistOnly,setWatchlistOnly] = useState(false)
-  const [activeMovie,setActiveMovie] = useState<Movie>(movies[1])
-  const [roomVote,setRoomVote] = useState<number|null>(null)
-  const [roomTab,setRoomTab] = useState('Tonight')
-  const [showJoin,setShowJoin] = useState(false)
-  const [joinCode,setJoinCode] = useState('')
-  const [roomMessages,setRoomMessages] = useState<string[]>(['Pari: Wait, has anyone actually seen this one?'])
-  const [roomMessage,setRoomMessage] = useState('')
-  const [roomCode,setRoomCode] = useState('SCN-482')
-  const [copied,setCopied] = useState(false)
-  const [queue,setQueue] = useState(tracks.slice(0,3))
-  const [playing,setPlaying] = useState(false)
-  const [track,setTrack] = useState(0)
-  const [game,setGame] = useState(false)
-  const [question,setQuestion] = useState(0)
-  const [answer,setAnswer] = useState<number|null>(null)
-  const [score,setScore] = useState(0)
-  const [chat,setChat] = useState([{from:'lumi',text:'Hey, I’m Lumi. Tell me the vibe and the people — I’ll find the film that gets everyone saying “one more”.'}])
-  const [message,setMessage] = useState('')
-  const [mood,setMood] = useState('A little bit of everything')
-  const [toast,setToast] = useState('')
-  const catalog = remoteMovies.length ? remoteMovies : movies
-  const filtered = useMemo(()=>catalog.filter(m=>(!watchlistOnly || saved.includes(m.id)) && (m.title.toLowerCase().includes(query.toLowerCase()) || m.genre.toLowerCase().includes(query.toLowerCase())) && (genre==='All vibes'||m.genre.toLowerCase().includes(genre.toLowerCase())) && (!freeOnly || m.freeAvailable)),[catalog,query,genre,watchlistOnly,saved,freeOnly])
-  const notify = (s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),2200)}
-  const tmdbKey = import.meta.env.VITE_TMDB_API_KEY as string | undefined
-  useEffect(()=>{localStorage.setItem('scenesync-watchlist',JSON.stringify(saved))},[saved])
-  useEffect(()=>{setCatalogPage(1)},[language,region,freeOnly])
-  useEffect(()=>{if(!tmdbKey)return;fetch('https://api.themoviedb.org/3/configuration/languages?api_key='+tmdbKey).then(r=>{if(!r.ok)throw new Error('Language request failed');return r.json()}).then((data:LanguageOption[])=>setLanguages(data.filter(x=>x.iso_639_1).sort((a,b)=>a.english_name.localeCompare(b.english_name)))).catch(()=>setCatalogError('TMDB language list could not load. Check your API key.'))},[tmdbKey])
-  useEffect(()=>{if(!tmdbKey)return;let cancelled=false;setCatalogLoading(true);setCatalogError('');const params=new URLSearchParams({api_key:tmdbKey,include_adult:'false',sort_by:'popularity.desc',page:String(catalogPage),watch_region:region});if(language!=='all')params.set('with_original_language',language);if(freeOnly)params.set('with_watch_monetization_types','free|ads');fetch('https://api.themoviedb.org/3/discover/movie?'+params.toString()).then(r=>{if(!r.ok)throw new Error('Movie request failed');return r.json()}).then(async data=>{if(cancelled)return;setTotalPages(Math.min(Number(data.total_pages||1),500));const base:Movie[]=(data.results||[]).map((m:any)=>({id:m.id,title:m.title||m.original_title||'Untitled',year:(m.release_date||'').slice(0,4),genre:(m.genre_ids||[]).map((id:number)=>genreLabels[id]).filter(Boolean).join(' · ')||'Film',rating:Number(m.vote_average||0).toFixed(1),runtime:'Runtime varies',poster:m.poster_path?'https://image.tmdb.org/t/p/w500'+m.poster_path:'',backdrop:m.backdrop_path?'https://image.tmdb.org/t/p/w1280'+m.backdrop_path:'',description:m.overview||'No synopsis available.',tag:'GLOBAL CATALOGUE',languageCode:m.original_language,languageName:languages.find(l=>l.iso_639_1===m.original_language)?.english_name||m.original_language}));const enriched=await Promise.all(base.map(async movie=>{try{const response=await fetch('https://api.themoviedb.org/3/movie/'+movie.id+'/watch/providers?api_key='+tmdbKey);if(!response.ok)return movie;const providerData=await response.json();const country=providerData.results?.[region];const freeProviders=[...(country?.free||[]),...(country?.ads||[])].map((p:any)=>p.provider_name);return {...movie,freeAvailable:freeProviders.length>0,freeProviders:[...new Set(freeProviders)],watchLink:country?.link}}catch{return movie}}));if(cancelled)return;const visible=freeOnly?enriched.filter(m=>m.freeAvailable):enriched;setRemoteMovies(visible);if(visible.length)setActiveMovie(visible[0])}).catch(()=>{if(!cancelled)setCatalogError('Could not load TMDB results. Check your API key and try again.')}).finally(()=>{if(!cancelled)setCatalogLoading(false)});return()=>{cancelled=true}},[tmdbKey,language,region,freeOnly,languages,catalogPage])
-  const joinRoom = ()=>{const code=joinCode.trim().toUpperCase();if(!/^SCN-[0-9]{3}$/.test(code)){notify('Enter a room code like SCN-482');return}setRoomCode(code);setShowJoin(false);setJoinCode('');notify('Joined '+code+' in demo mode')}
-  const sendRoomMessage = ()=>{if(!roomMessage.trim())return;setRoomMessages(v=>[...v,'You: '+roomMessage.trim()]);setRoomMessage('')}
+  const [page, setPage] = useState<Page>('discover')
+  const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [genre, setGenre] = useState('All vibes')
+  const [language, setLanguage] = useState('all')
+  const [languages, setLanguages] = useState<LanguageOption[]>(defaultLanguages)
+  const [region, setRegion] = useState('SG')
+  const [freeOnly, setFreeOnly] = useState(false)
+  const [catalogPage, setCatalogPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [remoteMovies, setRemoteMovies] = useState<Movie[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(false)
+  const [catalogError, setCatalogError] = useState('')
+  const [brokenPosters, setBrokenPosters] = useState<Record<number, boolean>>({})
+  const [savedMovies, setSavedMovies] = useState<Movie[]>(loadInitialWatchlist)
+  const [watchlistOnly, setWatchlistOnly] = useState(false)
+  const [activeMovie, setActiveMovie] = useState<Movie>(sampleMovies[1])
 
-  const toggleSave = (id:number)=>setSaved(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id])
-  const nav = [{id:'discover' as Page,label:'Discover',icon:Compass},{id:'rooms' as Page,label:'Watch rooms',icon:Users},{id:'music' as Page,label:'Music lounge',icon:Music2},{id:'games' as Page,label:'Game zone',icon:Gamepad2},{id:'lumi' as Page,label:'Ask Lumi',icon:Sparkles}]
-  const sendMessage = ()=>{
-    if(!message.trim())return
-    const text=message.trim();setChat(v=>[...v,{from:'you',text},{from:'lumi',text:`Ooh, “${text}” — I’d start with ${mood==='A little bit of everything'?'a clever crowd-pleaser like Knives Out':'a film that matches that energy'}. Want something more cosy, chaotic, or plot-twisty?`}]);setMessage('')
+  const [roomVote, setRoomVote] = useState<number | null>(null)
+  const [roomTab, setRoomTab] = useState('Tonight')
+  const [showJoin, setShowJoin] = useState(false)
+  const [joinCode, setJoinCode] = useState('')
+  const [roomMessages, setRoomMessages] = useState<string[]>([
+    'Pari: Wait, has anyone actually seen this one?',
+  ])
+  const [roomMessage, setRoomMessage] = useState('')
+  const [roomCode, setRoomCode] = useState('SCN-482')
+  const [copied, setCopied] = useState(false)
+  const [shortlist, setShortlist] = useState<Movie[]>([sampleMovies[1], sampleMovies[5], sampleMovies[0]])
+
+  const [queue, setQueue] = useState<Track[]>(initialTracks)
+  const [playing, setPlaying] = useState(false)
+  const [track, setTrack] = useState(0)
+  const [trackElapsed, setTrackElapsed] = useState(0)
+  const [shuffleOn, setShuffleOn] = useState(false)
+  const [repeatOn, setRepeatOn] = useState(false)
+
+  const [activeGame, setActiveGame] = useState<GameMode | null>(null)
+  const [question, setQuestion] = useState(0)
+  const [answer, setAnswer] = useState<number | null>(null)
+  const [score, setScore] = useState(0)
+  const [xp, setXp] = useState(120)
+
+  const [chat, setChat] = useState([
+    {
+      from: 'lumi',
+      text: 'Hey, I’m Lumi. Tell me the vibe and the people — I’ll find the film that gets everyone saying “one more”.',
+    },
+  ])
+  const [message, setMessage] = useState('')
+  const [mood, setMood] = useState('A little bit of everything')
+  const [toast, setToast] = useState('')
+
+  const toastTimerRef = useRef<number | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
+  const lumiMessagesRef = useRef<HTMLDivElement | null>(null)
+  const roomMessagesRef = useRef<HTMLDivElement | null>(null)
+  const catalogRef = useRef<HTMLDivElement | null>(null)
+
+  const tmdbKey = (import.meta.env.VITE_TMDB_API_KEY as string | undefined)?.trim()
+  const isTmdbV4Token = Boolean(tmdbKey && tmdbKey.startsWith('eyJ'))
+
+  const tmdbFetch = (path: string, params?: URLSearchParams, signal?: AbortSignal) => {
+    const queryParams = new URLSearchParams(params)
+    const headers: Record<string, string> = {}
+    if (tmdbKey) {
+      if (isTmdbV4Token) {
+        headers.Authorization = `Bearer ${tmdbKey}`
+      } else {
+        queryParams.set('api_key', tmdbKey)
+      }
+    }
+    const qs = queryParams.toString()
+    return fetch(`https://api.themoviedb.org/3/${path}${qs ? `?${qs}` : ''}`, { signal, headers })
   }
-  const nextQuestion = (choice:number)=>{
-    if(answer!==null)return
+
+  const notify = (text: string) => {
+    setToast(text)
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => setToast(''), 2400)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 350)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  useEffect(() => {
+    localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(savedMovies))
+  }, [savedMovies])
+
+  useEffect(() => {
+    setCatalogPage(1)
+  }, [language, region, freeOnly, genre, debouncedQuery])
+
+  const languageMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of languages) {
+      map.set(item.iso_639_1, item.english_name)
+    }
+    return map
+  }, [languages])
+
+  useEffect(() => {
+    if (!tmdbKey) return
+    const controller = new AbortController()
+    tmdbFetch('configuration/languages', undefined, controller.signal)
+      .then((res) => {
+        if (!res.ok) throw new Error(`TMDB language request failed (${res.status})`)
+        return res.json()
+      })
+      .then((data: LanguageOption[]) => {
+        const pinnedCodes = new Set(defaultLanguages.map((l) => l.iso_639_1))
+        const rest = data
+          .filter((x) => x.iso_639_1 && !pinnedCodes.has(x.iso_639_1))
+          .sort((a, b) => a.english_name.localeCompare(b.english_name))
+        setLanguages([...defaultLanguages, ...rest])
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setCatalogError(
+          'TMDB language list could not load. Showing built-in languages (English, Chinese, Malay, Tamil).',
+        )
+      })
+
+    return () => controller.abort()
+  }, [tmdbKey])
+
+  useEffect(() => {
+    if (!tmdbKey) return
+    const controller = new AbortController()
+    let cancelled = false
+
+    setCatalogLoading(true)
+    setCatalogError('')
+
+    const isSearch = debouncedQuery.length > 0
+    const endpoint = isSearch ? 'search/movie' : 'discover/movie'
+    const params = new URLSearchParams({
+      include_adult: 'false',
+      page: String(catalogPage),
+    })
+
+    if (isSearch) {
+      params.set('query', debouncedQuery)
+      if (language !== 'all') params.set('language', language)
+    } else {
+      params.set('sort_by', 'popularity.desc')
+      params.set('watch_region', region)
+      if (language !== 'all') params.set('with_original_language', language)
+      if (genre !== 'All vibes' && vibeGenreIds[genre]) {
+        params.set('with_genres', String(vibeGenreIds[genre]))
+      }
+      if (freeOnly) params.set('with_watch_monetization_types', 'free|ads')
+    }
+
+    tmdbFetch(endpoint, params, controller.signal)
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(
+            res.status === 401
+              ? 'TMDB rejected the API key (401). Showing the curated multilingual catalogue (English, Chinese, Malay & Tamil) — update VITE_TMDB_API_KEY in .env for live global results.'
+              : `Could not load TMDB results (HTTP ${res.status}).`,
+          )
+        }
+        return res.json()
+      })
+      .then(async (data) => {
+        if (cancelled) return
+        setTotalPages(Math.max(1, Math.min(Number(data.total_pages || 1), 500)))
+        const base: Movie[] = (data.results || []).map((m: Record<string, unknown>) => {
+          const langCode = typeof m.original_language === 'string' ? m.original_language : undefined
+          const genreIds = Array.isArray(m.genre_ids) ? (m.genre_ids as number[]) : []
+          const posterPath = typeof m.poster_path === 'string' ? m.poster_path : ''
+          const backdropPath = typeof m.backdrop_path === 'string' ? m.backdrop_path : ''
+          return {
+            id: Number(m.id),
+            title: String(m.title || m.original_title || 'Untitled'),
+            year: String(m.release_date || '').slice(0, 4) || 'TBA',
+            genre: genreIds.map((id) => genreLabels[id]).filter(Boolean).join(' · ') || 'Film',
+            rating: Number(m.vote_average || 0).toFixed(1),
+            runtime: 'Runtime varies',
+            poster: posterPath ? `https://image.tmdb.org/t/p/w500${posterPath}` : '',
+            backdrop: backdropPath ? `https://image.tmdb.org/t/p/w1280${backdropPath}` : '',
+            description: String(m.overview || 'No synopsis available.'),
+            tag: 'GLOBAL CATALOGUE',
+            languageCode: langCode,
+          }
+        })
+
+        const enriched = await Promise.all(
+          base.map(async (movie) => {
+            try {
+              const response = await tmdbFetch(
+                `movie/${movie.id}/watch/providers`,
+                undefined,
+                controller.signal,
+              )
+              if (!response.ok) return movie
+              const providerData = await response.json()
+              const country = providerData.results?.[region]
+              const freeProviders: string[] = [
+                ...(country?.free || []),
+                ...(country?.ads || []),
+              ].map((p: { provider_name: string }) => p.provider_name)
+              return {
+                ...movie,
+                freeAvailable: freeProviders.length > 0,
+                freeProviders: [...new Set(freeProviders)],
+                watchLink: country?.link as string | undefined,
+              }
+            } catch {
+              return movie
+            }
+          }),
+        )
+
+        if (cancelled) return
+        const visible = freeOnly ? enriched.filter((m) => m.freeAvailable) : enriched
+        setRemoteMovies(visible)
+        if (visible.length) {
+          setActiveMovie((prev) =>
+            visible.some((m) => m.id === prev.id) ? prev : visible[0],
+          )
+        }
+      })
+      .catch((err) => {
+        if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return
+        setCatalogError(
+          err instanceof Error && err.message.includes('TMDB')
+            ? err.message
+            : 'Could not load TMDB results. Showing the curated multilingual catalogue instead.',
+        )
+      })
+      .finally(() => {
+        if (!cancelled) setCatalogLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
+  }, [tmdbKey, language, region, freeOnly, genre, debouncedQuery, catalogPage])
+
+  const catalog = useMemo(() => {
+    const source = remoteMovies.length ? remoteMovies : sampleMovies
+    return source.map((m) => ({
+      ...m,
+      languageName: m.languageCode ? languageMap.get(m.languageCode) || m.languageCode : m.languageName,
+    }))
+  }, [remoteMovies, languageMap])
+
+  const savedIds = useMemo(() => new Set(savedMovies.map((m) => m.id)), [savedMovies])
+
+  const filtered = useMemo(() => {
+    const baseList = watchlistOnly ? savedMovies : catalog
+    const normalizedQuery = query.trim().toLowerCase()
+    return baseList.filter((m) => {
+      const matchesQuery =
+        !normalizedQuery ||
+        m.title.toLowerCase().includes(normalizedQuery) ||
+        m.genre.toLowerCase().includes(normalizedQuery) ||
+        (m.languageName || '').toLowerCase().includes(normalizedQuery)
+      const matchesGenre =
+        genre === 'All vibes' || m.genre.toLowerCase().includes(genre.toLowerCase())
+      const matchesLanguage =
+        language === 'all' || m.languageCode === language
+      const matchesFree = !freeOnly || Boolean(m.freeAvailable) || remoteMovies.length === 0
+      return (
+        matchesQuery &&
+        matchesGenre &&
+        matchesLanguage &&
+        (watchlistOnly ? !freeOnly || Boolean(m.freeAvailable) : matchesFree)
+      )
+    })
+  }, [watchlistOnly, savedMovies, catalog, query, genre, language, freeOnly, remoteMovies.length])
+
+  const toggleSave = (movie: Movie) => {
+    setSavedMovies((prev) => {
+      const exists = prev.some((m) => m.id === movie.id)
+      if (exists) {
+        notify(`Removed “${movie.title}” from watchlist`)
+        return prev.filter((m) => m.id !== movie.id)
+      }
+      notify(`Saved “${movie.title}” to watchlist`)
+      return [movie, ...prev]
+    })
+  }
+
+  const clearFilters = () => {
+    setQuery('')
+    setGenre('All vibes')
+    setLanguage('all')
+    setFreeOnly(false)
+    setWatchlistOnly(false)
+  }
+
+  const takeToRoom = (movie: Movie) => {
+    setActiveMovie(movie)
+    setShortlist((prev) => (prev.some((m) => m.id === movie.id) ? prev : [movie, ...prev]))
+    setRoomVote(null)
+    setRoomTab('Tonight')
+    setPage('rooms')
+    notify(`“${movie.title}” is on the table`)
+  }
+
+  const joinRoom = () => {
+    const code = joinCode.trim().toUpperCase()
+    if (!/^SCN-[0-9]{3}$/.test(code)) {
+      notify('Enter a room code like SCN-482')
+      return
+    }
+    setRoomCode(code)
+    setCopied(false)
+    setShowJoin(false)
+    setJoinCode('')
+    notify(`Joined ${code} in demo mode`)
+  }
+
+  const copyRoomCode = () => {
+    navigator.clipboard?.writeText(roomCode)
+    setCopied(true)
+    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000)
+    notify('Room code copied!')
+  }
+
+  const sendRoomMessage = () => {
+    if (!roomMessage.trim()) return
+    setRoomMessages((v) => [...v, `You: ${roomMessage.trim()}`])
+    setRoomMessage('')
+  }
+
+  useEffect(() => {
+    if (roomMessagesRef.current) {
+      roomMessagesRef.current.scrollTop = roomMessagesRef.current.scrollHeight
+    }
+  }, [roomMessages, roomTab])
+
+  useEffect(() => {
+    if (lumiMessagesRef.current) {
+      lumiMessagesRef.current.scrollTop = lumiMessagesRef.current.scrollHeight
+    }
+  }, [chat])
+
+  const currentTrack = queue[track] ?? queue[0]
+  useEffect(() => {
+    if (!playing || !currentTrack) return
+    const timer = window.setInterval(() => {
+      setTrackElapsed((prev) => {
+        if (prev + 1 >= currentTrack.seconds) {
+          if (repeatOn) return 0
+          setTrack((idx) => {
+            if (shuffleOn && queue.length > 1) {
+              let nextIdx = idx
+              while (nextIdx === idx) nextIdx = Math.floor(Math.random() * queue.length)
+              return nextIdx
+            }
+            return (idx + 1) % queue.length
+          })
+          return 0
+        }
+        return prev + 1
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [playing, currentTrack, queue.length, repeatOn, shuffleOn])
+
+  const selectTrack = (index: number, autoPlay = true) => {
+    setTrack(index)
+    setTrackElapsed(0)
+    if (autoPlay) setPlaying(true)
+  }
+
+  const stepTrack = (direction: -1 | 1) => {
+    if (!queue.length) return
+    if (shuffleOn && queue.length > 1) {
+      let nextIdx = track
+      while (nextIdx === track) nextIdx = Math.floor(Math.random() * queue.length)
+      selectTrack(nextIdx, playing)
+      return
+    }
+    selectTrack((track + queue.length + direction) % queue.length, playing)
+  }
+
+  const addTrack = () => {
+    const nextTrack = extraTracks.find((candidate) => !queue.some((t) => t.id === candidate.id))
+    if (!nextTrack) {
+      notify('All preview tracks are already in your queue!')
+      return
+    }
+    setQueue((v) => [...v, nextTrack])
+    notify(`${nextTrack.title} added to the shared queue`)
+  }
+
+  const removeTrack = (id: string) => {
+    if (queue.length <= 1) {
+      notify('Keep at least one track in the queue')
+      return
+    }
+    const idx = queue.findIndex((t) => t.id === id)
+    setQueue((prev) => prev.filter((t) => t.id !== id))
+    if (idx !== -1 && idx <= track) {
+      setTrack((prev) => Math.max(0, prev - (idx < prev ? 1 : 0)))
+      setTrackElapsed(0)
+    }
+  }
+
+  useEffect(() => {
+    if (!activeGame) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveGame(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeGame])
+
+  const startGame = (mode: GameMode) => {
+    setActiveGame(mode)
+    setQuestion(0)
+    setAnswer(null)
+    setScore(0)
+  }
+
+  const currentDeck = activeGame ? gameDecks[activeGame] : null
+  const currentQuestion = currentDeck ? currentDeck.questions[question] : null
+
+  const answerQuestion = (choice: number) => {
+    if (answer !== null || !currentQuestion) return
     setAnswer(choice)
-    if(choice===quiz[question].answer)setScore(s=>s+1)
-  }
-  const advance = ()=>{
-    if(question<quiz.length-1){setQuestion(q=>q+1);setAnswer(null)}
-    else {setGame(false);notify(`Quiz complete · ${score + (answer===quiz[question].answer?0:0)}/${quiz.length} correct`);setQuestion(0);setAnswer(null);setScore(0)}
+    if (choice === currentQuestion.answer) {
+      setScore((s) => s + 1)
+    }
   }
 
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <div className="brand" onClick={()=>setPage('discover')}><div className="brand-mark"><Clapperboard size={19}/></div><span>scene<span className="brand-accent">sync</span><small>MAKE TONIGHT A SCENE</small></span></div>
-      <div className="side-label">YOUR SPACE</div>
-      <nav>{nav.map(n=><button key={n.id} className={page===n.id?'nav-item active':'nav-item'} onClick={()=>setPage(n.id)}><n.icon size={18}/><span>{n.label}</span>{n.id==='rooms'&&<i className="nav-ping"/>}</button>)}</nav>
-      <div className="sidebar-bottom">
-        <div className="invite-card"><div className="invite-icon"><Users size={16}/></div><b>Better together.</b><p>Your next favourite night starts with your people.</p><button onClick={()=>setPage('rooms')}>Invite your crew <ArrowUpRight size={14}/></button></div>
-        <div className="profile"><div className="avatar avatar-you">B</div><div><b>Bhargavi</b><small>THE CURATOR</small></div><MoreHorizontal size={18}/></div>
-      </div>
-    </aside>
-    <main className="main-area">
-      <header className="topbar"><div className="breadcrumb">YOUR SPACE <span>/</span> <b>{nav.find(n=>n.id===page)?.label.toUpperCase()}</b></div><div className="top-actions"><span className="live-pill"><i/> YOUR NIGHT, YOUR RULES</span><button className="icon-button" aria-label="Notifications" onClick={()=>notify('You’re all caught up!')}><Bell size={18}/></button><div className="avatar avatar-you small-avatar">B</div></div></header>
-      <div className="page-content">
-        {page==='discover'&&<section className="discover-page">
-          <div className="eyebrow"><span className="eyebrow-line"/> FRIDAY ENERGY, ANY DAY <span className="eyebrow-line"/></div>
-          <div className="hero-copy"><div><h1>Find the film.<br/><em>Feel the night.</em></h1><p>Less scrolling. More “THAT was so good.”<br/>Your group’s next favourite is somewhere here.</p></div><div className="hero-note"><span>01 / 05</span><div className="note-rule"/><small>THE ART OF<br/>PICKING TOGETHER</small></div></div>
-          <div className="featured" style={{backgroundImage:`linear-gradient(90deg,rgba(13,13,17,.97) 0%,rgba(13,13,17,.76) 42%,rgba(13,13,17,.05) 100%),url(${activeMovie.backdrop})`}}>
-            <div className="feature-content"><span className="feature-tag"><Flame size={12}/> TONIGHT'S FEATURE</span><h2>{activeMovie.title}</h2><div className="movie-meta"><span>{activeMovie.year}</span><span>·</span><span>{activeMovie.genre}</span><span>·</span><Star size={13} fill="currentColor"/><b>{activeMovie.rating}</b></div><p>{activeMovie.description}</p><div className="feature-actions"><button className="primary-button" onClick={()=>{setPage('rooms');setRoomVote(null)}}><Users size={16}/> Take it to the room</button><button className={saved.includes(activeMovie.id)?'secondary-button is-saved':'secondary-button'} onClick={()=>toggleSave(activeMovie.id)}>{saved.includes(activeMovie.id)?<Check size={16}/>:<Bookmark size={16}/>} {saved.includes(activeMovie.id)?'In your list':'Save for later'}</button></div></div>
-            <div className="feature-index"><span>SCENE / 0{activeMovie.id}</span><span>CURATED FOR YOUR CREW</span></div>
+  const advanceQuestion = () => {
+    if (!currentDeck) return
+    if (question < currentDeck.questions.length - 1) {
+      setQuestion((q) => q + 1)
+      setAnswer(null)
+    } else {
+      const earned = score * 30
+      setXp((prev) => prev + earned)
+      setActiveGame(null)
+      notify(`Round complete · ${score}/${currentDeck.questions.length} correct (+${earned} XP)`)
+      setQuestion(0)
+      setAnswer(null)
+      setScore(0)
+    }
+  }
+
+  const sendLumiMessage = (overrideText?: string) => {
+    const raw = (overrideText ?? message).trim()
+    if (!raw) return
+    const reply = buildLumiReply(raw, mood, catalog)
+    setChat((v) => [...v, { from: 'you', text: raw }, { from: 'lumi', text: reply }])
+    if (!overrideText) setMessage('')
+  }
+
+  const nav = [
+    { id: 'discover' as Page, label: 'Discover', icon: Compass },
+    { id: 'rooms' as Page, label: 'Watch rooms', icon: Users },
+    { id: 'music' as Page, label: 'Music lounge', icon: Music2 },
+    { id: 'games' as Page, label: 'Game zone', icon: Gamepad2 },
+    { id: 'lumi' as Page, label: 'Ask Lumi', icon: Sparkles },
+  ]
+
+  const featuredBackdrop = activeMovie.backdrop || activeMovie.poster
+  const progressPercent = currentTrack
+    ? Math.min(100, Math.round((trackElapsed / currentTrack.seconds) * 100))
+    : 0
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <button type="button" className="brand" onClick={() => setPage('discover')}>
+          <div className="brand-mark">
+            <Clapperboard size={19} />
           </div>
-          <div className="section-heading"><div><span className="eyebrow-mini">THE GOOD STUFF</span><h3>{watchlistOnly?'Your saved':'Pick your next'} <em>{watchlistOnly?'films.':'obsession.'}</em></h3></div><div className="catalog-tools"><div className="search-box"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a film..."/></div><select value={genre} onChange={e=>setGenre(e.target.value)}><option>All vibes</option><option>Drama</option><option>Comedy</option><option>Sci-fi</option><option>Animation</option><option>Mystery</option></select><select aria-label="Movie language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="all">All languages</option>{languages.map(l=><option key={l.iso_639_1} value={l.iso_639_1}>{l.english_name}</option>)}</select><select aria-label="Availability country" value={region} onChange={e=>setRegion(e.target.value)}><option value="SG">Singapore</option><option value="IN">India</option><option value="US">United States</option><option value="GB">United Kingdom</option><option value="MY">Malaysia</option></select><label className="free-toggle"><input type="checkbox" checked={freeOnly} onChange={e=>setFreeOnly(e.target.checked)}/> Free / ad-supported</label></div></div>
-          {!tmdbKey&&<p className="integration-note">Add VITE_TMDB_API_KEY to your local environment to enable the global movie catalogue and language filters. The sample catalogue remains available without it.</p>}{catalogLoading&&<p className="integration-note">Loading titles from the global catalogue…</p>}{catalogError&&<p className="integration-note">{catalogError}</p>}<div className="catalog-tabs"><button className={!watchlistOnly?'active':''} onClick={()=>setWatchlistOnly(false)}>Discover all</button><button className={watchlistOnly?'active':''} onClick={()=>setWatchlistOnly(true)}><Bookmark size={13}/> Watchlist ({saved.length})</button></div><div className="movie-grid">{filtered.map((m,i)=><article className="movie-card" key={m.id}><button className="poster-button" onClick={()=>setActiveMovie(m)}><img src={m.poster} alt={m.title}/><span className="poster-overlay"><Play size={19} fill="currentColor"/></span><span className="poster-rating"><Star size={11} fill="currentColor"/>{m.rating}</span></button><div className="movie-card-info"><div><b>{m.title}</b><small>{m.year} · {m.languageName||m.languageCode||m.genre}</small>{m.freeAvailable&&<small className="free-provider-note">FREE / AD-SUPPORTED · {m.freeProviders?.join(', ')||'Provider listed'}{m.watchLink&&<> · <a href={m.watchLink} target="_blank" rel="noreferrer">Watch options</a></>}</small>}</div><button className={saved.includes(m.id)?'heart-button saved':'heart-button'} onClick={()=>toggleSave(m.id)} aria-label="Save movie"><Heart size={17} fill={saved.includes(m.id)?'currentColor':'none'}/></button></div></article>)}</div>
-          {tmdbKey&&<div className="catalog-pagination"><button className="secondary-button" disabled={catalogPage<=1||catalogLoading} onClick={()=>setCatalogPage(p=>Math.max(1,p-1))}><ChevronLeft size={14}/> Previous</button><span>Page {catalogPage} of {totalPages}</span><button className="secondary-button" disabled={catalogPage>=totalPages||catalogLoading} onClick={()=>setCatalogPage(p=>Math.min(totalPages,p+1))}>Next <ChevronRight size={14}/></button></div>}
-          {filtered.length===0&&<div className="empty-state">{watchlistOnly?'Your watchlist is empty. Save a film to keep it here.':'No films match that search. Try another search.'}</div>}
-          <div className="saved-strip"><Bookmark size={16}/><span><b>{saved.length} films</b> saved to your watchlist</span><button onClick={()=>{setQuery('');notify('Showing all films in your discovery list')}}>View watchlist <ChevronRight size={15}/></button></div>
-        </section>}
-        {page==='rooms'&&<section className="rooms-page">
-          <div className="page-intro"><div><span className="eyebrow-mini">THE GROUP CHAT, BUT BETTER</span><h1>Watch <em>together.</em></h1><p>One room. A hundred opinions. One very good movie night.</p></div><div className="room-head-actions"><button className="secondary-button" onClick={()=>setShowJoin(v=>!v)}><Link2 size={15}/> Join a room</button><button className="primary-button" onClick={()=>{setRoomCode('SCN-'+Math.floor(100+Math.random()*900));notify('New room created!')}}><Plus size={16}/> Create a room</button></div></div>
-          {showJoin&&<div className="join-room-panel"><input value={joinCode} onChange={e=>setJoinCode(e.target.value)} onKeyDown={e=>e.key==='Enter'&&joinRoom()} placeholder="Room code e.g. SCN-482"/><button className="primary-button" onClick={joinRoom}>Join room <ChevronRight size={14}/></button></div>}
-          <div className="room-layout"><div className="room-main"><div className="room-topline"><div><span className="live-pill"><i/> ROOM IS LIVE</span><h2>Friday, finally.</h2><p>THE USUAL SUSPECTS <span>·</span> 4 MEMBERS</p></div><div className="room-code"><small>ROOM CODE</small><b>{roomCode}</b><button onClick={()=>{navigator.clipboard?.writeText(roomCode);setCopied(true);notify('Room code copied!')}}>{copied?<Check size={13}/>:<Copy size={13}/>} {copied?'COPIED':'COPY'}</button></div></div><div className="member-row"><div className="avatar-stack"><div className="avatar av1">B</div><div className="avatar av2">P</div><div className="avatar av3">S</div><div className="avatar av4">R</div></div><span>Bhargavi, Pari, Shafiya + 1</span><button onClick={()=>notify('Invite link copied!')}><Plus size={14}/> Invite</button></div><div className="room-tabs">{['Tonight','The shortlist','Room chat','Past nights'].map(t=><button className={roomTab===t?'selected':''} onClick={()=>setRoomTab(t)}>{t}</button>)}</div>{roomTab==='Tonight'?<><div className="vote-feature"><img src={activeMovie.poster} alt={activeMovie.title}/><div className="vote-details"><span className="eyebrow-mini">CURRENTLY ON THE TABLE</span><h3>{activeMovie.title}</h3><p>{activeMovie.genre} · {activeMovie.runtime}</p><div className="vote-meter"><span style={{width:roomVote===1?'75%':'48%'}}/></div><small>{roomVote===null?'2 of 4 people have voted':roomVote===1?'Your vote is in · 3 of 4 votes':'Your vote is in · 3 of 4 votes'}</small><div className="vote-actions"><button className={roomVote===1?'vote-yes chosen':'vote-yes'} onClick={()=>setRoomVote(1)}><Heart size={15} fill="currentColor"/> I'm in</button><button className={roomVote===0?'vote-no chosen':'vote-no'} onClick={()=>setRoomVote(0)}><X size={15}/> Not tonight</button></div></div></div><div className="room-bottom-note"><MessageCircle size={16}/><span><b>Pari:</b> “Wait, has anyone actually seen this one?”</span><button onClick={()=>setRoomTab('Room chat')}>Open chat <ChevronRight size={14}/></button></div></>:roomTab==='Room chat'?<div className="room-chat"><div className="room-chat-messages">{roomMessages.map((m,i)=><p key={i}>{m}</p>)}</div><div className="room-chat-compose"><input value={roomMessage} onChange={e=>setRoomMessage(e.target.value)} onKeyDown={e=>e.key==='Enter'&&sendRoomMessage()} placeholder="Message your crew…"/><button onClick={sendRoomMessage}><Send size={15}/></button></div></div>:<div className="empty-state">{roomTab==='The shortlist'?'Your crew’s shortlisted films will show up here.':'Your movie night memories will live here.'}</div>}</div>
-          <aside className="room-aside"><div className="aside-heading"><span className="eyebrow-mini">THE NIGHT PLAN</span><CalendarDays size={17}/></div><h3>Make it a whole thing.</h3><p>Pick a date, sort the snacks, and let the night happen.</p><button className="outline-wide" onClick={()=>notify('Scheduling is coming with calendar integration.')}>Plan the night <ArrowUpRight size={15}/></button><div className="crew-vibe"><span className="eyebrow-mini">YOUR CREW'S VIBE</span><div className="vibe-row"><span>Comedy</span><b>82%</b></div><div className="vibe-bar"><i style={{width:'82%'}}/></div><div className="vibe-row"><span>Sci-fi</span><b>64%</b></div><div className="vibe-bar"><i style={{width:'64%'}}/></div><div className="vibe-row"><span>Thriller</span><b>48%</b></div><div className="vibe-bar"><i style={{width:'48%'}}/></div></div></aside></div>
-        </section>}
-        {page==='music'&&<section className="music-page"><div className="music-hero"><div className="music-art"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-sun"/><span>SCENE<br/>SOUNDS</span></div><div className="music-intro"><span className="eyebrow-mini">THE OFFICIAL PRE-SHOW</span><h1>Set the <em>tone.</em></h1><p>A shared soundtrack for the moments before the opening credits.</p><div className="playlist-meta"><span>CURATED BY YOUR CREW</span><span>·</span><span>{queue.length} TRACKS</span><span>·</span><span>MOOD: GOLDEN HOUR</span></div><button className="primary-button" onClick={()=>setPlaying(!playing)}>{playing?<Volume2 size={16}/>:<Play size={16} fill="currentColor"/>}{playing?' Now playing':' Play the vibe'}</button></div></div><div className="playlist-head"><div><span className="eyebrow-mini">ON THE AUX</span><h2>The pre-movie ritual</h2></div><button className="secondary-button" onClick={()=>{setQueue(v=>[...v,{title:'Midnight City',artist:'M83',time:'4:03',tone:'blue'}]);notify('Midnight City added to the shared queue')}}><Plus size={15}/> Add a track</button></div><div className="track-list">{queue.map((t,i)=><div className={track===i&&playing?'track-row active-track':'track-row'} key={t.title}><span className="track-num">{track===i&&playing?<Volume2 size={14}/>:String(i+1).padStart(2,'0')}</span><div className={'track-art '+t.tone}><Music2 size={17}/></div><div className="track-name"><b>{t.title}</b><small>{t.artist}</small></div><span className="track-added">{i===0?'ADDED BY YOU':i===1?'PARI ADDED':'SHAFIYA ADDED'}</span><span className="track-time">{t.time}</span><button className="icon-button" onClick={()=>{setTrack(i);setPlaying(true)}} aria-label="Play track"><Play size={14}/></button></div>)}</div><div className="player-bar"><div className="player-current"><div className="track-art rose"><Music2 size={15}/></div><div><b>{queue[track]?.title||'Choose a track'}</b><small>{queue[track]?.artist||'Your shared queue'}</small></div></div><div className="player-controls"><div><button onClick={()=>setTrack(v=>(v+queue.length-1)%queue.length)}><SkipBack size={16}/></button><button className="player-play" onClick={()=>setPlaying(!playing)}>{playing?<span>Ⅱ</span>:<Play size={15} fill="currentColor"/>}</button><button onClick={()=>setTrack(v=>(v+1)%queue.length)}><SkipForward size={16}/></button></div><div className="fake-progress"><i style={{width:playing?'38%':'12%'}}/></div></div><div className="player-volume"><Volume2 size={16}/><div className="volume-line"/></div></div><p className="integration-note"><Headphones size={14}/> Preview queue only · Connect a music provider for playback.</p></section>}
-        {page==='games'&&<section className="games-page"><div className="games-heading"><div><span className="eyebrow-mini">FRIENDLY COMPETITION, UNFRIENDLY BRAGGING</span><h1>Roll the <em>credits.</em></h1><p>Settle absolutely nothing. Have an excellent time doing it.</p></div><div className="streak-card"><Flame size={20}/><div><b>03</b><small>DAY STREAK</small></div></div></div><div className="game-feature"><div className="game-feature-copy"><span className="feature-tag"><Zap size={12}/> CREW FAVOURITE</span><h2>Movie<br/><em>trivia night.</em></h2><p>Three questions. One winner. Eternal bragging rights.</p><div className="game-stats"><span><CircleHelp size={14}/> 3 QUESTIONS</span><span><Clock3 size={14}/> ~2 MIN</span><span><Trophy size={14}/> 120 XP</span></div><button className="primary-button" onClick={()=>{setGame(true);setQuestion(0);setAnswer(null);setScore(0)}}><Play size={15} fill="currentColor"/> Play now</button></div><div className="trivia-art"><div className="trivia-disc disc-a"/><div className="trivia-disc disc-b"/><div className="trivia-star">✳</div><span>SCENE<br/>IT?</span></div></div><div className="game-grid"><button className="game-tile" onClick={()=>notify('Guess the Movie will be added as a separate playable round next.')}><span className="tile-icon pink"><Film/></span><b>Guess the Movie</b><small>Decode the clues.</small><ChevronRight size={17}/></button><button className="game-tile" onClick={()=>notify('Emoji Challenge will be added as a separate playable round next.')}><span className="tile-icon yellow">✳</span><b>Emoji Challenge</b><small>Films, but make it emojis.</small><ChevronRight size={17}/></button><button className="game-tile" onClick={()=>notify('Actor Connections is coming soon!')}><span className="tile-icon blue"><Users/></span><b>Actor Connections</b><small>Six degrees of cinema.</small><ChevronRight size={17}/></button></div>{game&&<div className="modal-backdrop"><div className="quiz-modal"><div className="quiz-top"><span className="eyebrow-mini">SCENE IT? · QUESTION {question+1}/3</span><button className="icon-button" onClick={()=>setGame(false)}><X/></button></div><div className="quiz-progress"><i style={{width:`${(question+1)/3*100}%`}}/></div><h2>{quiz[question].q}</h2><div className="quiz-options">{quiz[question].opts.map((o,i)=><button className={answer===null ? '' : (i===quiz[question].answer ? 'correct' : 'incorrect')} onClick={()=>nextQuestion(i)}>{o}{answer!==null&&i===quiz[question].answer&&<Check size={16}/>}</button>)}</div>{answer!==null&&<div className="quiz-feedback"><b>{answer===quiz[question].answer?"That’s right!":"Not quite — now you know."}</b><p>{quiz[question].why}</p><button className="primary-button" onClick={advance}>{question===2?'Finish game':'Next question'} <ChevronRight size={15}/></button></div>}</div></div>}</section>}
-        {page==='lumi'&&<section className="lumi-page"><div className="lumi-header"><div className="lumi-orb"><Sparkles size={25}/></div><div><span className="eyebrow-mini">YOUR PERSONAL FILM FRIEND</span><h1>Meet <em>Lumi.</em></h1><p>Part film nerd. Part mind reader. All good vibes.</p></div><span className="lumi-online"><i/> HERE FOR THE PLOT</span></div><div className="chat-panel"><div className="chat-top"><div className="lumi-mini-orb"><Sparkles size={15}/></div><div><b>Lumi</b><small>YOUR CINEMA SIDEKICK</small></div><span>✦</span></div><div className="chat-messages">{chat.map((c,i)=><div className={'chat-line '+(c.from==='you'?'from-you':'from-lumi')} key={i}>{c.from==='lumi'&&<div className="chat-avatar"><Sparkles size={14}/></div>}<div className="chat-bubble">{c.text}</div></div>)}</div><div className="mood-picks"><span>SET THE MOOD</span>{['A little bit of everything','Make us laugh','Mind-bending','Feel all the feelings'].map(m=><button className={mood===m?'picked':''} onClick={()=>setMood(m)}>{m}</button>)}</div><div className="chat-compose"><input value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>e.key==='Enter'&&sendMessage()} placeholder="Tell Lumi who's watching and what you're feeling..."/><button onClick={sendMessage} aria-label="Send message"><Send size={17}/></button></div><small className="demo-note"><WandSparkles size={13}/> Lumi preview · responses are locally generated in this prototype.</small></div><div className="lumi-suggestions"><span className="eyebrow-mini">NOT SURE WHERE TO START?</span><button onClick={()=>setMessage('We have 4 people and cannot agree on a movie')}>“We have 4 people and cannot agree.” <ArrowUpRight size={14}/></button><button onClick={()=>setMessage('Give us a clever plot twist movie')}>“Give us a clever plot twist.” <ArrowUpRight size={14}/></button></div></section>}
-      </div>
-      <footer className="footer"><span>SCENESYNC © 2026</span><span>MADE FOR THE LOVE OF MOVIE NIGHTS <span className="footer-star">✳</span></span><span>PROTOTYPE / 0.1</span></footer>
-    </main>
-    {toast&&<div className="toast"><Check size={15}/>{toast}</div>}
-  </div>
+          <span>
+            scene<span className="brand-accent">sync</span>
+            <small>MAKE TONIGHT A SCENE</small>
+          </span>
+        </button>
+
+        <div className="side-label">YOUR SPACE</div>
+        <nav aria-label="Main navigation">
+          {nav.map((n) => (
+            <button
+              type="button"
+              key={n.id}
+              aria-label={n.label}
+              className={page === n.id ? 'nav-item active' : 'nav-item'}
+              onClick={() => setPage(n.id)}
+            >
+              <n.icon size={18} />
+              <span>{n.label}</span>
+              {n.id === 'rooms' && <i className="nav-ping" />}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="invite-card">
+            <div className="invite-icon">
+              <Users size={16} />
+            </div>
+            <b>Better together.</b>
+            <p>Your next favourite night starts with your people.</p>
+            <button type="button" onClick={() => setPage('rooms')}>
+              Invite your crew <ArrowUpRight size={14} />
+            </button>
+          </div>
+          <div className="profile">
+            <div className="avatar avatar-you">B</div>
+            <div>
+              <b>Bhargavi</b>
+              <small>THE CURATOR</small>
+            </div>
+            <MoreHorizontal size={18} />
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumb">
+            YOUR SPACE <span>/</span> <b>{nav.find((n) => n.id === page)?.label.toUpperCase()}</b>
+          </div>
+          <div className="top-actions">
+            <span className="live-pill">
+              <i /> YOUR NIGHT, YOUR RULES
+            </span>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Notifications"
+              onClick={() => notify('You’re all caught up!')}
+            >
+              <Bell size={18} />
+            </button>
+            <div className="avatar avatar-you small-avatar">B</div>
+          </div>
+        </header>
+
+        <div className="page-content">
+          {page === 'discover' && (
+            <section className="discover-page">
+              <div className="eyebrow">
+                <span className="eyebrow-line" /> FRIDAY ENERGY, ANY DAY <span className="eyebrow-line" />
+              </div>
+
+              <div className="hero-copy">
+                <div>
+                  <h1>
+                    Find the film.
+                    <br />
+                    <em>Feel the night.</em>
+                  </h1>
+                  <p>
+                    Less scrolling. More “THAT was so good.”
+                    <br />
+                    Your group’s next favourite is somewhere here.
+                  </p>
+                </div>
+                <div className="hero-note">
+                  <span>01 / 05</span>
+                  <div className="note-rule" />
+                  <small>
+                    THE ART OF
+                    <br />
+                    PICKING TOGETHER
+                  </small>
+                </div>
+              </div>
+
+              <div
+                className="featured"
+                style={{
+                  backgroundImage: featuredBackdrop
+                    ? `linear-gradient(90deg,rgba(13,13,17,.97) 0%,rgba(13,13,17,.76) 42%,rgba(13,13,17,.15) 100%),url(${featuredBackdrop})`
+                    : `linear-gradient(125deg, #15151b 0%, ${activeMovie.accent || '#2c2938'} 100%)`,
+                }}
+              >
+                <div className="feature-content">
+                  <span className="feature-tag">
+                    <Flame size={12} /> TONIGHT&apos;S FEATURE
+                  </span>
+                  <h2>{activeMovie.title}</h2>
+                  <div className="movie-meta">
+                    <span>{activeMovie.year}</span>
+                    <span>·</span>
+                    <span>{activeMovie.genre}</span>
+                    <span>·</span>
+                    <Star size={13} fill="currentColor" />
+                    <b>{activeMovie.rating}</b>
+                  </div>
+                  <p>{activeMovie.description}</p>
+                  <div className="feature-actions">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={() => takeToRoom(activeMovie)}
+                    >
+                      <Users size={16} /> Take it to the room
+                    </button>
+                    <button
+                      type="button"
+                      className={savedIds.has(activeMovie.id) ? 'secondary-button is-saved' : 'secondary-button'}
+                      onClick={() => toggleSave(activeMovie)}
+                    >
+                      {savedIds.has(activeMovie.id) ? <Check size={16} /> : <Bookmark size={16} />}
+                      {savedIds.has(activeMovie.id) ? 'In your list' : 'Save for later'}
+                    </button>
+                  </div>
+                </div>
+                <div className="feature-index">
+                  <span>SCENE / {String(activeMovie.id).padStart(2, '0')}</span>
+                  <span>CURATED FOR YOUR CREW</span>
+                </div>
+              </div>
+
+              <div className="section-heading" ref={catalogRef} id="catalog-section">
+                <div>
+                  <span className="eyebrow-mini">THE GOOD STUFF</span>
+                  <h3>
+                    {watchlistOnly ? 'Your saved' : 'Pick your next'}{' '}
+                    <em>{watchlistOnly ? 'films.' : 'obsession.'}</em>
+                  </h3>
+                </div>
+                <div className="catalog-tools">
+                  <div className="search-box">
+                    <Search size={15} />
+                    <input
+                      aria-label="Search films"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Find a film..."
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        className="clear-input-btn"
+                        aria-label="Clear search"
+                        onClick={() => setQuery('')}
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+                  <select aria-label="Filter by vibe" value={genre} onChange={(e) => setGenre(e.target.value)}>
+                    <option>All vibes</option>
+                    <option>Drama</option>
+                    <option>Comedy</option>
+                    <option>Sci-fi</option>
+                    <option>Animation</option>
+                    <option>Mystery</option>
+                    <option>Romance</option>
+                    <option>Action</option>
+                    <option>Thriller</option>
+                  </select>
+                  <select
+                    aria-label="Movie language"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                  >
+                    <option value="all">All languages</option>
+                    {languages.map((l) => (
+                      <option key={l.iso_639_1} value={l.iso_639_1}>
+                        {l.english_name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Availability country"
+                    value={region}
+                    onChange={(e) => setRegion(e.target.value)}
+                  >
+                    <option value="SG">Singapore</option>
+                    <option value="IN">India</option>
+                    <option value="US">United States</option>
+                    <option value="GB">United Kingdom</option>
+                    <option value="MY">Malaysia</option>
+                  </select>
+                  <label className="free-toggle">
+                    <input
+                      type="checkbox"
+                      checked={freeOnly}
+                      onChange={(e) => setFreeOnly(e.target.checked)}
+                    />
+                    <span>Free / ad-supported</span>
+                  </label>
+                </div>
+              </div>
+
+              {!tmdbKey && (
+                <p className="integration-note">
+                  Add VITE_TMDB_API_KEY to your local environment to enable the global movie catalogue and language filters. The sample catalogue remains available without it.
+                </p>
+              )}
+              {catalogLoading && (
+                <p className="integration-note">Loading titles from the global catalogue…</p>
+              )}
+              {catalogError && (
+                <p className="integration-note integration-error">{catalogError}</p>
+              )}
+
+              <div className="catalog-tabs">
+                <button
+                  type="button"
+                  className={!watchlistOnly ? 'active' : ''}
+                  onClick={() => setWatchlistOnly(false)}
+                >
+                  Discover all
+                </button>
+                <button
+                  type="button"
+                  className={watchlistOnly ? 'active' : ''}
+                  onClick={() => setWatchlistOnly(true)}
+                >
+                  <Bookmark size={13} /> Watchlist ({savedMovies.length})
+                </button>
+              </div>
+
+              <div className="movie-grid">
+                {filtered.map((m) => (
+                  <article className="movie-card" key={m.id}>
+                    <button
+                      type="button"
+                      className="poster-button"
+                      onClick={() => setActiveMovie(m)}
+                      aria-label={`Preview ${m.title}`}
+                    >
+                      {m.poster && !brokenPosters[m.id] ? (
+                        <img
+                          src={m.poster}
+                          alt={m.title}
+                          loading="lazy"
+                          onError={() => setBrokenPosters((prev) => ({ ...prev, [m.id]: true }))}
+                        />
+                      ) : (
+                        <div
+                          className="poster-fallback"
+                          style={{
+                            background: `linear-gradient(155deg, ${m.accent || '#2b2836'} 0%, #15151b 88%)`,
+                          }}
+                        >
+                          <span className="poster-lang-badge">
+                            {(m.languageName || m.languageCode || 'FILM').toUpperCase()}
+                          </span>
+                          <Film size={22} />
+                          <strong>{m.title}</strong>
+                          <small>{m.year}</small>
+                        </div>
+                      )}
+                      <span className="poster-overlay">
+                        <Play size={19} fill="currentColor" />
+                      </span>
+                      <span className="poster-rating">
+                        <Star size={11} fill="currentColor" />
+                        {m.rating}
+                      </span>
+                    </button>
+                    <div className="movie-card-info">
+                      <div>
+                        <b>{m.title}</b>
+                        <small>
+                          {m.year} · {m.languageName || m.languageCode || m.genre}
+                        </small>
+                        {m.freeAvailable && (
+                          <small className="free-provider-note">
+                            FREE / AD-SUPPORTED · {m.freeProviders?.join(', ') || 'Provider listed'}
+                            {m.watchLink && (
+                              <>
+                                {' '}
+                                ·{' '}
+                                <a href={m.watchLink} target="_blank" rel="noreferrer">
+                                  Watch options
+                                </a>
+                              </>
+                            )}
+                          </small>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className={savedIds.has(m.id) ? 'heart-button saved' : 'heart-button'}
+                        onClick={() => toggleSave(m)}
+                        aria-label={savedIds.has(m.id) ? `Remove ${m.title} from watchlist` : `Save ${m.title} to watchlist`}
+                      >
+                        <Heart size={17} fill={savedIds.has(m.id) ? 'currentColor' : 'none'} />
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {tmdbKey && !watchlistOnly && (
+                <div className="catalog-pagination">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={catalogPage <= 1 || catalogLoading}
+                    onClick={() => setCatalogPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft size={14} /> Previous
+                  </button>
+                  <span>
+                    Page {catalogPage} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={catalogPage >= totalPages || catalogLoading}
+                    onClick={() => setCatalogPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Next <ChevronRight size={14} />
+                  </button>
+                </div>
+              )}
+
+              {filtered.length === 0 && !catalogLoading && (
+                <div className="empty-state">
+                  <p>
+                    {watchlistOnly
+                      ? 'Your watchlist is empty (or hidden by active filters).'
+                      : 'No films match those filters. Try another search or vibe.'}
+                  </p>
+                  <button type="button" className="secondary-button" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                </div>
+              )}
+
+              <div className="saved-strip">
+                <Bookmark size={16} />
+                <span>
+                  <b>{savedMovies.length} {savedMovies.length === 1 ? 'film' : 'films'}</b> saved to your watchlist
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWatchlistOnly(true)
+                    setQuery('')
+                    catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }}
+                >
+                  View watchlist <ChevronRight size={15} />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {page === 'rooms' && (
+            <section className="rooms-page">
+              <div className="page-intro">
+                <div>
+                  <span className="eyebrow-mini">THE GROUP CHAT, BUT BETTER</span>
+                  <h1>
+                    Watch <em>together.</em>
+                  </h1>
+                  <p>One room. A hundred opinions. One very good movie night.</p>
+                </div>
+                <div className="room-head-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setShowJoin((v) => !v)}
+                  >
+                    <Link2 size={15} /> Join a room
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => {
+                      const nextCode = `SCN-${Math.floor(100 + Math.random() * 900)}`
+                      setRoomCode(nextCode)
+                      setCopied(false)
+                      setRoomVote(null)
+                      notify(`New room ${nextCode} created!`)
+                    }}
+                  >
+                    <Plus size={16} /> Create a room
+                  </button>
+                </div>
+              </div>
+
+              {showJoin && (
+                <div className="join-room-panel">
+                  <input
+                    aria-label="Room code"
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && joinRoom()}
+                    placeholder="Room code e.g. SCN-482"
+                  />
+                  <button type="button" className="primary-button" onClick={joinRoom}>
+                    Join room <ChevronRight size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Close join panel"
+                    onClick={() => setShowJoin(false)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
+
+              <div className="room-layout">
+                <div className="room-main">
+                  <div className="room-topline">
+                    <div>
+                      <span className="live-pill">
+                        <i /> ROOM IS LIVE
+                      </span>
+                      <h2>Friday, finally.</h2>
+                      <p>
+                        THE USUAL SUSPECTS <span>·</span> 4 MEMBERS
+                      </p>
+                    </div>
+                    <div className="room-code">
+                      <small>ROOM CODE</small>
+                      <b>{roomCode}</b>
+                      <button type="button" onClick={copyRoomCode}>
+                        {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'COPIED' : 'COPY'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="member-row">
+                    <div className="avatar-stack">
+                      <div className="avatar av1">B</div>
+                      <div className="avatar av2">P</div>
+                      <div className="avatar av3">S</div>
+                      <div className="avatar av4">R</div>
+                    </div>
+                    <span>Bhargavi, Pari, Shafiya + 1</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(`${window.location.origin}/?room=${roomCode}`)
+                        notify(`Invite link for ${roomCode} copied!`)
+                      }}
+                    >
+                      <Plus size={14} /> Invite
+                    </button>
+                  </div>
+
+                  <div className="room-tabs">
+                    {['Tonight', 'The shortlist', 'Room chat', 'Past nights'].map((t) => (
+                      <button
+                        type="button"
+                        key={t}
+                        className={roomTab === t ? 'selected' : ''}
+                        onClick={() => setRoomTab(t)}
+                      >
+                        {t}
+                        {t === 'The shortlist' ? ` (${shortlist.length})` : ''}
+                      </button>
+                    ))}
+                  </div>
+
+                  {roomTab === 'Tonight' && (
+                    <>
+                      <div className="vote-feature">
+                        {activeMovie.poster ? (
+                          <img src={activeMovie.poster} alt={activeMovie.title} />
+                        ) : (
+                          <div className="poster-fallback vote-poster-fallback">
+                            <Film size={20} />
+                          </div>
+                        )}
+                        <div className="vote-details">
+                          <span className="eyebrow-mini">CURRENTLY ON THE TABLE</span>
+                          <h3>{activeMovie.title}</h3>
+                          <p>
+                            {activeMovie.genre} · {activeMovie.runtime}
+                          </p>
+                          <div className="vote-meter">
+                            <span
+                              style={{
+                                width: roomVote === 1 ? '75%' : '50%',
+                              }}
+                            />
+                          </div>
+                          <small>
+                            {roomVote === null
+                              ? '2 of 4 people have voted yes'
+                              : roomVote === 1
+                                ? '3 of 4 voted yes · You’re in'
+                                : '2 of 4 voted yes · You passed for tonight'}
+                          </small>
+                          <div className="vote-actions">
+                            <button
+                              type="button"
+                              className={roomVote === 1 ? 'vote-yes chosen' : 'vote-yes'}
+                              onClick={() => setRoomVote(1)}
+                            >
+                              <Heart size={15} fill="currentColor" /> I&apos;m in
+                            </button>
+                            <button
+                              type="button"
+                              className={roomVote === 0 ? 'vote-no chosen' : 'vote-no'}
+                              onClick={() => setRoomVote(0)}
+                            >
+                              <X size={15} /> Not tonight
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="room-bottom-note">
+                        <MessageCircle size={16} />
+                        <span>
+                          <b>{roomMessages[roomMessages.length - 1]?.split(':')[0] || 'Pari'}:</b> “
+                          {roomMessages[roomMessages.length - 1]?.split(':').slice(1).join(':').trim() ||
+                            'Wait, has anyone actually seen this one?'}
+                          ”
+                        </span>
+                        <button type="button" onClick={() => setRoomTab('Room chat')}>
+                          Open chat <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  {roomTab === 'The shortlist' && (
+                    <div className="shortlist-panel">
+                      {shortlist.length === 0 ? (
+                        <div className="empty-state">
+                          Your crew’s shortlist is empty. Pick a film in Discover and hit “Take it to the room”.
+                        </div>
+                      ) : (
+                        shortlist.map((m) => (
+                          <div className="shortlist-item" key={m.id}>
+                            <div>
+                              <b>{m.title}</b>
+                              <small>
+                                {m.year} · {m.genre}
+                              </small>
+                            </div>
+                            <div className="shortlist-actions">
+                              <button
+                                type="button"
+                                className="secondary-button"
+                                onClick={() => {
+                                  setActiveMovie(m)
+                                  setRoomVote(null)
+                                  setRoomTab('Tonight')
+                                  notify(`Switched tonight’s pick to “${m.title}”`)
+                                }}
+                              >
+                                Put on table
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={`Remove ${m.title} from shortlist`}
+                                onClick={() =>
+                                  setShortlist((prev) => prev.filter((item) => item.id !== m.id))
+                                }
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+
+                  {roomTab === 'Room chat' && (
+                    <div className="room-chat">
+                      <div className="room-chat-messages" ref={roomMessagesRef}>
+                        {roomMessages.map((m, i) => (
+                          <p key={i}>{m}</p>
+                        ))}
+                      </div>
+                      <div className="room-chat-compose">
+                        <input
+                          aria-label="Room chat message"
+                          value={roomMessage}
+                          onChange={(e) => setRoomMessage(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && sendRoomMessage()}
+                          placeholder="Message your crew…"
+                        />
+                        <button type="button" aria-label="Send room message" onClick={sendRoomMessage}>
+                          <Send size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {roomTab === 'Past nights' && (
+                    <div className="past-nights-list">
+                      {pastNights.map((night) => (
+                        <div className="past-night-card" key={night.title}>
+                          <div>
+                            <small>{night.date}</small>
+                            <b>{night.title}</b>
+                          </div>
+                          <div className="past-night-meta">
+                            <span>{night.votes}</span>
+                            <b>{night.rating}</b>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <aside className="room-aside">
+                  <div className="aside-heading">
+                    <span className="eyebrow-mini">THE NIGHT PLAN</span>
+                    <CalendarDays size={17} />
+                  </div>
+                  <h3>Make it a whole thing.</h3>
+                  <p>Pick a date, sort the snacks, and let the night happen.</p>
+                  <button
+                    type="button"
+                    className="outline-wide"
+                    onClick={() => notify('Scheduling is coming with calendar integration.')}
+                  >
+                    Plan the night <ArrowUpRight size={15} />
+                  </button>
+                  <div className="crew-vibe">
+                    <span className="eyebrow-mini">YOUR CREW&apos;S VIBE</span>
+                    <div className="vibe-row">
+                      <span>Comedy</span>
+                      <b>82%</b>
+                    </div>
+                    <div className="vibe-bar">
+                      <i style={{ width: '82%' }} />
+                    </div>
+                    <div className="vibe-row">
+                      <span>Sci-fi</span>
+                      <b>64%</b>
+                    </div>
+                    <div className="vibe-bar">
+                      <i style={{ width: '64%' }} />
+                    </div>
+                    <div className="vibe-row">
+                      <span>Thriller</span>
+                      <b>48%</b>
+                    </div>
+                    <div className="vibe-bar">
+                      <i style={{ width: '48%' }} />
+                    </div>
+                  </div>
+                </aside>
+              </div>
+            </section>
+          )}
+
+          {page === 'music' && (
+            <section className="music-page">
+              <div className="music-hero">
+                <div className="music-art">
+                  <div className="art-orbit orbit-one" />
+                  <div className="art-orbit orbit-two" />
+                  <div className="art-sun" />
+                  <span>
+                    SCENE
+                    <br />
+                    SOUNDS
+                  </span>
+                </div>
+                <div className="music-intro">
+                  <span className="eyebrow-mini">THE OFFICIAL PRE-SHOW</span>
+                  <h1>
+                    Set the <em>tone.</em>
+                  </h1>
+                  <p>A shared soundtrack for the moments before the opening credits.</p>
+                  <div className="playlist-meta">
+                    <span>CURATED BY YOUR CREW</span>
+                    <span>·</span>
+                    <span>{queue.length} TRACKS</span>
+                    <span>·</span>
+                    <span>MOOD: GOLDEN HOUR</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => setPlaying((p) => !p)}
+                  >
+                    {playing ? <Pause size={16} /> : <Play size={16} fill="currentColor" />}
+                    {playing ? ' Pause vibe' : ' Play the vibe'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="playlist-head">
+                <div>
+                  <span className="eyebrow-mini">ON THE AUX</span>
+                  <h2>The pre-movie ritual</h2>
+                </div>
+                <button type="button" className="secondary-button" onClick={addTrack}>
+                  <Plus size={15} /> Add a track
+                </button>
+              </div>
+
+              <div className="track-list">
+                {queue.map((t, i) => (
+                  <div
+                    className={track === i && playing ? 'track-row active-track' : 'track-row'}
+                    key={t.id}
+                  >
+                    <span className="track-num">
+                      {track === i && playing ? <Volume2 size={14} /> : String(i + 1).padStart(2, '0')}
+                    </span>
+                    <div className={`track-art ${t.tone}`}>
+                      <Music2 size={17} />
+                    </div>
+                    <div className="track-name">
+                      <b>{t.title}</b>
+                      <small>{t.artist}</small>
+                    </div>
+                    <span className="track-added">{t.addedBy}</span>
+                    <span className="track-time">{t.time}</span>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() => selectTrack(i, true)}
+                      aria-label={`Play ${t.title}`}
+                    >
+                      <Play size={14} />
+                    </button>
+                    {queue.length > 1 && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => removeTrack(t.id)}
+                        aria-label={`Remove ${t.title} from queue`}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="player-bar">
+                <div className="player-current">
+                  <div className={`track-art ${currentTrack?.tone || 'rose'}`}>
+                    <Music2 size={15} />
+                  </div>
+                  <div>
+                    <b>{currentTrack?.title || 'Choose a track'}</b>
+                    <small>{currentTrack?.artist || 'Your shared queue'}</small>
+                  </div>
+                </div>
+                <div className="player-controls">
+                  <div>
+                    <button
+                      type="button"
+                      className={shuffleOn ? 'control-active' : ''}
+                      aria-label="Toggle shuffle"
+                      aria-pressed={shuffleOn}
+                      onClick={() => setShuffleOn((s) => !s)}
+                    >
+                      <Shuffle size={14} />
+                    </button>
+                    <button type="button" aria-label="Previous track" onClick={() => stepTrack(-1)}>
+                      <SkipBack size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="player-play"
+                      aria-label={playing ? 'Pause' : 'Play'}
+                      onClick={() => setPlaying((p) => !p)}
+                    >
+                      {playing ? <Pause size={15} /> : <Play size={15} fill="currentColor" />}
+                    </button>
+                    <button type="button" aria-label="Next track" onClick={() => stepTrack(1)}>
+                      <SkipForward size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className={repeatOn ? 'control-active' : ''}
+                      aria-label="Toggle repeat"
+                      aria-pressed={repeatOn}
+                      onClick={() => setRepeatOn((r) => !r)}
+                    >
+                      <Repeat2 size={14} />
+                    </button>
+                  </div>
+                  <div className="progress-row">
+                    <span>{formatSeconds(trackElapsed)}</span>
+                    <div className="fake-progress">
+                      <i style={{ width: `${progressPercent}%` }} />
+                    </div>
+                    <span>{currentTrack?.time || '0:00'}</span>
+                  </div>
+                </div>
+                <div className="player-volume">
+                  <Volume2 size={16} />
+                  <div className="volume-line" />
+                </div>
+              </div>
+              <p className="integration-note">
+                <Headphones size={14} /> Preview queue timer only · Connect Spotify Web API for live audio playback.
+              </p>
+            </section>
+          )}
+
+          {page === 'games' && (
+            <section className="games-page">
+              <div className="games-heading">
+                <div>
+                  <span className="eyebrow-mini">FRIENDLY COMPETITION, UNFRIENDLY BRAGGING</span>
+                  <h1>
+                    Roll the <em>credits.</em>
+                  </h1>
+                  <p>Settle absolutely nothing. Have an excellent time doing it.</p>
+                </div>
+                <div className="streak-card">
+                  <Flame size={20} />
+                  <div>
+                    <b>03</b>
+                    <small>DAY STREAK · {xp} XP</small>
+                  </div>
+                </div>
+              </div>
+
+              <div className="game-feature">
+                <div className="game-feature-copy">
+                  <span className="feature-tag">
+                    <Zap size={12} /> CREW FAVOURITE
+                  </span>
+                  <h2>
+                    Movie
+                    <br />
+                    <em>trivia night.</em>
+                  </h2>
+                  <p>Five questions. One winner. Eternal bragging rights.</p>
+                  <div className="game-stats">
+                    <span>
+                      <CircleHelp size={14} /> {gameDecks.trivia.questions.length} QUESTIONS
+                    </span>
+                    <span>
+                      <Clock3 size={14} /> ~2 MIN
+                    </span>
+                    <span>
+                      <Trophy size={14} /> 150 XP
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => startGame('trivia')}
+                  >
+                    <Play size={15} fill="currentColor" /> Play now
+                  </button>
+                </div>
+                <div className="trivia-art">
+                  <div className="trivia-disc disc-a" />
+                  <div className="trivia-disc disc-b" />
+                  <div className="trivia-star">✳</div>
+                  <span>
+                    SCENE
+                    <br />
+                    IT?
+                  </span>
+                </div>
+              </div>
+
+              <div className="game-grid">
+                <button type="button" className="game-tile" onClick={() => startGame('guess')}>
+                  <span className="tile-icon pink">
+                    <Film />
+                  </span>
+                  <b>Guess the Movie</b>
+                  <small>Decode the plot clues.</small>
+                  <ChevronRight size={17} />
+                </button>
+                <button type="button" className="game-tile" onClick={() => startGame('emoji')}>
+                  <span className="tile-icon yellow">✳</span>
+                  <b>Emoji Challenge</b>
+                  <small>Films, but make it emojis.</small>
+                  <ChevronRight size={17} />
+                </button>
+                <button type="button" className="game-tile" onClick={() => startGame('connections')}>
+                  <span className="tile-icon blue">
+                    <Users />
+                  </span>
+                  <b>Actor Connections</b>
+                  <small>Six degrees of cinema.</small>
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+
+              {activeGame && currentDeck && currentQuestion && (
+                <div
+                  className="modal-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={currentDeck.title}
+                >
+                  <div className="quiz-modal">
+                    <div className="quiz-top">
+                      <span className="eyebrow-mini">
+                        {currentDeck.title} · QUESTION {question + 1}/{currentDeck.questions.length}
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label="Close game"
+                        onClick={() => setActiveGame(null)}
+                      >
+                        <X />
+                      </button>
+                    </div>
+                    <div className="quiz-progress">
+                      <i
+                        style={{
+                          width: `${((question + 1) / currentDeck.questions.length) * 100}%`,
+                        }}
+                      />
+                    </div>
+                    <h2>{currentQuestion.q}</h2>
+                    <div className="quiz-options">
+                      {currentQuestion.opts.map((o, i) => (
+                        <button
+                          type="button"
+                          key={o}
+                          disabled={answer !== null}
+                          className={
+                            answer === null
+                              ? ''
+                              : i === currentQuestion.answer
+                                ? 'correct'
+                                : i === answer
+                                  ? 'incorrect'
+                                  : ''
+                          }
+                          onClick={() => answerQuestion(i)}
+                        >
+                          {o}
+                          {answer !== null && i === currentQuestion.answer && <Check size={16} />}
+                        </button>
+                      ))}
+                    </div>
+                    {answer !== null && (
+                      <div className="quiz-feedback">
+                        <b>
+                          {answer === currentQuestion.answer
+                            ? 'That’s right!'
+                            : 'Not quite — now you know.'}
+                        </b>
+                        <p>{currentQuestion.why}</p>
+                        <button type="button" className="primary-button" onClick={advanceQuestion}>
+                          {question === currentDeck.questions.length - 1
+                            ? 'Finish game'
+                            : 'Next question'}{' '}
+                          <ChevronRight size={15} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {page === 'lumi' && (
+            <section className="lumi-page">
+              <div className="lumi-header">
+                <div className="lumi-orb">
+                  <Sparkles size={25} />
+                </div>
+                <div>
+                  <span className="eyebrow-mini">YOUR PERSONAL FILM FRIEND</span>
+                  <h1>
+                    Meet <em>Lumi.</em>
+                  </h1>
+                  <p>Part film nerd. Part mind reader. All good vibes.</p>
+                </div>
+                <span className="lumi-online">
+                  <i /> HERE FOR THE PLOT
+                </span>
+              </div>
+
+              <div className="chat-panel">
+                <div className="chat-top">
+                  <div className="lumi-mini-orb">
+                    <Sparkles size={15} />
+                  </div>
+                  <div>
+                    <b>Lumi</b>
+                    <small>YOUR CINEMA SIDEKICK</small>
+                  </div>
+                  <span>✦</span>
+                </div>
+                <div className="chat-messages" ref={lumiMessagesRef}>
+                  {chat.map((c, i) => (
+                    <div
+                      className={`chat-line ${c.from === 'you' ? 'from-you' : 'from-lumi'}`}
+                      key={i}
+                    >
+                      {c.from === 'lumi' && (
+                        <div className="chat-avatar">
+                          <Sparkles size={14} />
+                        </div>
+                      )}
+                      <div className="chat-bubble">{c.text}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mood-picks">
+                  <span>SET THE MOOD</span>
+                  {[
+                    'A little bit of everything',
+                    'Make us laugh',
+                    'Mind-bending',
+                    'Feel all the feelings',
+                  ].map((m) => (
+                    <button
+                      type="button"
+                      key={m}
+                      className={mood === m ? 'picked' : ''}
+                      onClick={() => setMood(m)}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <div className="chat-compose">
+                  <input
+                    aria-label="Message Lumi"
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && sendLumiMessage()}
+                    placeholder="Tell Lumi who's watching and what you're feeling..."
+                  />
+                  <button type="button" onClick={() => sendLumiMessage()} aria-label="Send message">
+                    <Send size={17} />
+                  </button>
+                </div>
+                <small className="demo-note">
+                  <WandSparkles size={13} /> Lumi preview · uses your selected mood and catalogue locally in this prototype.
+                </small>
+              </div>
+
+              <div className="lumi-suggestions">
+                <span className="eyebrow-mini">NOT SURE WHERE TO START?</span>
+                <button
+                  type="button"
+                  onClick={() => sendLumiMessage('We have 4 people and cannot agree on a movie')}
+                >
+                  “We have 4 people and cannot agree.” <ArrowUpRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendLumiMessage('Give us a clever plot twist movie')}
+                >
+                  “Give us a clever plot twist.” <ArrowUpRight size={14} />
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
+
+        <footer className="footer">
+          <span>SCENESYNC © 2026</span>
+          <span>
+            MADE FOR THE LOVE OF MOVIE NIGHTS <span className="footer-star">✳</span>
+          </span>
+          <span>PROTOTYPE / 0.1</span>
+        </footer>
+      </main>
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <Check size={15} />
+          {toast}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default App

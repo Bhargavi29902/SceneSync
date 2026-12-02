@@ -2,3 +2,53 @@
 .catalog-tabs{display:flex;gap:8px;margin:-7px 0 17px}.catalog-tabs button{display:inline-flex;align-items:center;gap:6px;background:#19191e;border:1px solid #34323b;color:#aaa5ad;border-radius:20px;padding:7px 12px;font-size:10px;transition:.2s}.catalog-tabs button:hover,.catalog-tabs button.active{border-color:#a9c45d;color:#d4f36a;background:#262b1d}.movie-card{transition:transform .22s}.movie-card:hover{transform:translateY(-3px)}.poster-button:focus-visible,.nav-item:focus-visible,button:focus-visible{outline:2px solid #d4f36a;outline-offset:3px}
 
 .catalog-pagination{display:flex;align-items:center;justify-content:center;gap:16px;padding:22px 0;color:#aaa;font:10px 'DM Mono'}.catalog-pagination .secondary-button:disabled{opacity:.4;cursor:not-allowed}.free-provider-note{display:block;color:#d4f36a!important;font-size:8px!important;line-height:1.5}.free-provider-note a{color:#d4f36a;text-decoration:underline}
+
+/* QA fixes & missing component styles */
+.brand{background:transparent;border:0;text-align:left;width:100%}
+.nav-item{position:relative}
+.section-heading{gap:16px;flex-wrap:wrap}
+.catalog-tools{flex-wrap:wrap;align-items:center;justify-content:flex-end}
+.catalog-tools select{height:36px}
+.clear-input-btn{border:0;background:transparent;color:#85818b;padding:2px;display:grid;place-items:center}
+.clear-input-btn:hover{color:#eee}
+.free-toggle{height:36px;display:inline-flex;align-items:center;gap:7px;background:#19191e;border:1px solid var(--line);border-radius:5px;padding:0 10px;font-size:10px;color:#c9c5cb;cursor:pointer;white-space:nowrap;user-select:none}
+.free-toggle input{accent-color:var(--lime);margin:0;cursor:pointer}
+.poster-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;color:#e7e2da;font-size:12px;background:#201f26}
+.poster-fallback strong{font:600 14px/1.25 'Space Grotesk';letter-spacing:-.3px;color:#fff}
+.poster-fallback small{font:10px 'DM Mono';color:#c7c1b8}
+.poster-lang-badge{font:8px 'DM Mono';letter-spacing:1.2px;padding:3px 7px;border-radius:4px;border:1px solid #ffffff33;background:#00000044;color:var(--lime)}
+.poster-overlay,.poster-rating{pointer-events:none}
+.game-tile{grid-template-rows:auto auto;column-gap:12px;row-gap:3px}
+.game-tile b{grid-column:2;grid-row:1;align-self:end}
+.game-tile small{grid-column:2;grid-row:2;align-self:start}
+.game-tile>svg{grid-column:3;grid-row:1 / span 2}
+.vote-poster-fallback{width:116px;min-height:150px;border-radius:4px}
+.integration-error{color:var(--pink)}
+.empty-state p{margin:0 0 14px}
+.room-head-actions{display:flex;gap:9px;flex-wrap:wrap}
+.join-room-panel{display:flex;align-items:center;gap:10px;background:#17171c;border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:18px}
+.join-room-panel input{flex:1;min-width:160px;background:#111116;border:1px solid #35333d;border-radius:5px;padding:9px 12px;color:#eee;font-size:12px;outline:0}
+.join-room-panel input:focus{border-color:var(--lime)}
+.room-chat{display:flex;flex-direction:column;gap:12px}
+.room-chat-messages{background:#131318;border:1px solid #2b2a31;border-radius:7px;padding:14px;min-height:160px;max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.room-chat-messages p{margin:0;font-size:11px;line-height:1.5;color:#d6d2db;background:#202026;padding:8px 11px;border-radius:6px}
+.room-chat-compose{display:flex;gap:8px;background:#111116;border:1px solid #35333d;border-radius:7px;padding:6px}
+.room-chat-compose input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#eee;padding:6px;font-size:11px}
+.room-chat-compose button{width:34px;height:32px;border:0;border-radius:5px;background:var(--lime);color:#202318;display:grid;place-items:center}
+.shortlist-panel,.past-nights-list{display:grid;gap:10px}
+.shortlist-item,.past-night-card{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#202026;border:1px solid #32313a;border-radius:7px;padding:12px 14px}
+.shortlist-item b,.past-night-card b{display:block;font-size:12px;color:#f4f0e9}
+.shortlist-item small,.past-night-card small{display:block;font-size:10px;color:#8e8993;margin-top:3px}
+.shortlist-actions{display:flex;align-items:center;gap:8px}
+.past-night-meta{text-align:right}
+.past-night-meta span{display:block;font-size:10px;color:#9d98a3}
+.past-night-meta b{color:var(--lime);font:10px 'DM Mono';margin-top:4px}
+.progress-row{display:flex;align-items:center;gap:8px;margin-top:9px;font:9px 'DM Mono';color:#8f8b93}
+.progress-row .fake-progress{flex:1;margin-top:0}
+.player-controls button.control-active{color:var(--lime)}
+@media(max-width:720px){
+  .catalog-tools{justify-content:flex-start}
+  .search-box{flex:1 1 100%}
+  .join-room-panel{flex-wrap:wrap}
+  .shortlist-item{flex-direction:column;align-items:flex-start}
+}
