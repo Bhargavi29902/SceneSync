@@ -1,41 +1,31 @@
 # 🎬 SceneSync
 ### Movies. Music. Games. Together.
 
-**SceneSync** is an AI-powered social entertainment platform designed to bring people together through collaborative movie discovery, intelligent recommendations, shared music playlists, and interactive multiplayer games.
+**SceneSync** is a cinematic movie-night discovery prototype. It combines a TMDB-powered movie catalogue (when configured) with a curated fallback, a locally saved watchlist, and interactive watch-room, music, game, and Lumi previews.
 
-Instead of spending hours deciding what to watch, SceneSync helps groups discover entertainment that everyone can enjoy.
+The current app is a client-side React application. Social rooms, music playback, Lumi conversations, and game progress are not backed by accounts or a server yet.
 
 ---
 
 ## ✨ Overview
 
-SceneSync brings four entertainment experiences together in one platform:
+SceneSync currently brings four entertainment experiences together in one interface:
 
 ### 🎥 1. Movie Discovery & Matching
-- Discover movies through an extensive movie catalogue.
-- Swipe-based movie discovery.
-- Personalised recommendations based on individual preferences.
-- Intelligent group compatibility scoring.
-- Create and join private movie rooms.
-- Real-time voting to decide what everyone watches.
+- Browse a curated catalogue; optionally load searchable, filterable movies and provider availability from TMDB.
+- Save movies to a watchlist in this browser.
+- Add movies to a local room shortlist and interact with demo voting and chat.
 
 ### 🤖 2. AI-Powered Recommendations
-- AI-assisted movie discovery.
-- Mood-based recommendations.
-- Group preference analysis.
-- Explainable recommendations that highlight why a movie suits the group.
-- Custom recommendation algorithms combined with AI capabilities.
+- Ask Lumi for local, catalogue-based suggestions using the selected mood.
+- Lumi is a rules-based preview; it does not call an AI service or retain conversation history.
 
 ### 🎵 3. Music Lounge
-- Discover music through Spotify integration.
-- Create personal playlists.
-- Build collaborative playlists with friends.
-- Shared music queues.
-- Save favourite tracks and playlists.
-- Explore music based on different moods.
+- Interact with a sample soundtrack queue and playback timer.
+- No audio is streamed; Spotify is not connected.
 
 ### 🎮 4. Game Zone
-Enjoy entertainment beyond movies with interactive games.
+Play the included local movie-trivia and guessing rounds.
 
 **Single-player games**
 - Movie Trivia
@@ -45,11 +35,7 @@ Enjoy entertainment beyond movies with interactive games.
 - Actor Connections
 
 **Multiplayer experiences**
-- Real-time trivia competitions.
-- Collaborative guessing challenges.
-- Friend preference challenges.
-- Live leaderboards and scoring.
-- Achievements and player statistics.
+- Game scores and XP are in-memory demo state; there is no multiplayer, persistence, or leaderboard backend.
 
 ---
 
@@ -58,45 +44,23 @@ Enjoy entertainment beyond movies with interactive games.
 | Category | Technologies |
 |---|---|
 | Frontend | React, TypeScript, Vite |
-| Styling | Tailwind CSS |
-| Animations | Framer Motion |
-| Backend | Node.js, Express.js |
-| Database | PostgreSQL |
-| ORM | Prisma |
-| Authentication | Supabase Auth |
-| Real-time | Supabase Realtime |
+| Styling | CSS |
 | Movie Data | TMDB API |
-| Music Integration | Spotify Web API |
-| AI Integration | Gemini API |
-| Testing | Vitest, Playwright |
-| Deployment | Vercel, Render |
+| Deployment | Vercel (configured), GitLab Pages pipeline |
 
 ---
 
 ## 🏗️ Core Architecture
 
-SceneSync follows a modular full-stack architecture.
+The current repository is a Vite single-page application. Movie data is fetched directly from TMDB when a key is configured; the sample catalogue is used otherwise. Watchlist storage uses browser `localStorage`. Other experiences are local previews and do not imply a connected backend.
 
-- **Frontend:** Provides the interactive entertainment experience.
-- **Backend:** Handles application logic, API requests and integrations.
-- **Database:** Stores user preferences, movie rooms, playlists, votes and game statistics.
-- **Real-time services:** Support collaborative playlists, live voting and multiplayer experiences.
-- **AI engine:** Combines custom recommendation algorithms with AI-generated explanations.
+Supabase authentication, database persistence, Realtime, and server-side AI are not configured in this repository yet.
 
 ---
 
 ## 🔐 Security & Privacy
 
-Security is considered throughout the development lifecycle.
-
-Planned security measures include:
-- Secure authentication and session management.
-- Role-based access control.
-- Server-side API key management.
-- Input validation and sanitisation.
-- Rate limiting.
-- Database access policies.
-- Security testing and dependency monitoring.
+`VITE_*` variables are available to browser code and must not contain secrets. `VITE_TMDB_API_KEY` is a public TMDB API key used for direct browser requests; never put a TMDB read token, Supabase service-role key, or AI provider key in a `VITE_*` variable. Private integrations will require server-side endpoints before they are enabled.
 
 ---
 
@@ -108,13 +72,25 @@ SceneSync is being developed as a full-stack portfolio project, with features im
 
 | Module | Status |
 |---|---|
-| Project foundation | Planned |
-| Movie discovery | Planned |
-| Collaborative movie rooms | Planned |
-| AI recommendations | Planned |
-| Music Lounge | Planned |
-| Game Zone | Planned |
-| Testing & deployment | Planned |
+| Project foundation | Vite build, CI, and Vercel settings configured |
+| Movie discovery | TMDB integration with curated fallback; browser-only watchlist |
+| Collaborative movie rooms | Local interaction preview only |
+| AI recommendations | Local Lumi rules preview only |
+| Music Lounge | Sample queue and timer preview only |
+| Game Zone | Playable local rounds; no account-backed progress |
+| Testing & deployment | Production build and CI build; no automated app tests yet |
+
+## Development
+
+```sh
+npm ci
+Copy-Item .env.example .env
+npm run dev
+```
+
+Set `VITE_TMDB_API_KEY` in `.env` to enable live catalogue requests. The curated catalogue works without it. The same variable can be added to the Vercel project's Production/Preview/Development environment settings; redeploy after changing it.
+
+The Vercel configuration builds with `npm run build` and serves `dist`. CI uses the lockfile via `npm ci` and verifies the production build with `npm run build`.
 
 ---
 
