@@ -22,6 +22,8 @@ import {
   sampleMovies,
   vibeGenreIds,
 } from './data'
+import AuthDialog from './components/AuthDialog'
+import { useAuth } from './lib/auth'
 
 const WATCHLIST_STORAGE_KEY = 'scenesync-watchlist-v2'
 const LEGACY_WATCHLIST_KEY = 'scenesync-watchlist'
@@ -51,6 +53,14 @@ function formatSeconds(sec: number): string {
 }
 
 function App() {
+  const [authOpen, setAuthOpen] = useState(false)
+  const { user, status: authStatus } = useAuth()
+  const accountName =
+    (typeof user?.user_metadata.display_name === 'string' &&
+      user.user_metadata.display_name.trim()) ||
+    user?.email?.split('@')[0] ||
+    'Guest'
+  const accountInitial = accountName.slice(0, 1).toUpperCase()
   const [page, setPage] = useState<Page>('discover')
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
@@ -571,14 +581,20 @@ function App() {
               Invite your crew <ArrowUpRight size={14} />
             </button>
           </div>
-          <div className="profile">
-            <div className="avatar avatar-you">B</div>
+          <button type="button" className="profile" onClick={() => setAuthOpen(true)}>
+            <div className="avatar avatar-you">{accountInitial}</div>
             <div>
-              <b>Bhargavi</b>
-              <small>THE CURATOR</small>
+              <b>{accountName}</b>
+              <small>
+                {authStatus === 'unconfigured'
+                  ? 'LOCAL MODE'
+                  : user
+                    ? 'ACCOUNT'
+                    : 'SIGN IN'}
+              </small>
             </div>
             <MoreHorizontal size={18} />
-          </div>
+          </button>
         </div>
       </aside>
 
@@ -599,7 +615,14 @@ function App() {
             >
               <Bell size={18} />
             </button>
-            <div className="avatar avatar-you small-avatar">B</div>
+            <button
+              type="button"
+              className="avatar avatar-you small-avatar"
+              aria-label="Manage account"
+              onClick={() => setAuthOpen(true)}
+            >
+              {accountInitial}
+            </button>
           </div>
         </header>
 
@@ -1631,6 +1654,7 @@ function App() {
         </footer>
       </main>
 
+      {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} />}
       {toast && (
         <div className="toast" role="status" aria-live="polite">
           <Check size={15} />
