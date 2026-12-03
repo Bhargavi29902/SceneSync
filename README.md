@@ -3,7 +3,11 @@
 
 **SceneSync** is a cinematic movie-night discovery app. It combines a TMDB-powered movie catalogue (when configured) with a curated fallback, a locally saved watchlist, Supabase-backed watch rooms (when configured), and local music, game, and Lumi previews.
 
+feat/supabase-auth-foundation
 The current app is a client-side React application. Supabase email authentication and the initial user-data schema are available when configured. Watch rooms persist room membership, chat, movie selection, and votes, and use Supabase Realtime for presence and activity updates. Music playback, Lumi conversations, and game progress are not backed by a server yet.
+=======
+The current app is a client-side React application. Supabase email authentication and the initial user-data schema are available when configured. Social rooms, music playback, Lumi conversations, and game progress are not backed by a server yet.
+main
 
 ---
 
@@ -54,7 +58,10 @@ Play the included local movie-trivia and guessing rounds.
 
 The current repository is a Vite single-page application. Movie data is fetched directly from TMDB when a key is configured; the sample catalogue is used otherwise. Watchlist storage uses browser `localStorage`. Other experiences are local previews and do not imply a connected backend.
 
+feat/supabase-auth-foundation
 Supabase email authentication and owner-scoped profile, watchlist, and watched-movie tables are implemented as an opt-in foundation. The app still stores its watchlist locally; database syncing and profile editing have not been connected yet. Watch rooms support persistent room creation/joining, member-scoped chat and voting, and private Supabase Realtime presence when configured. Playback synchronization and server-side AI are not configured.
+Supabase email authentication and owner-scoped profile, watchlist, and watched-movie tables are implemented as an opt-in foundation. The app still stores its watchlist locally; database syncing and profile editing have not been connected yet. Realtime and server-side AI are not configured.
+main
 
 ---
 
@@ -75,7 +82,10 @@ SceneSync is being developed as a full-stack portfolio project, with features im
 | Project foundation | Vite build, CI, and Vercel settings configured |
 | Movie discovery | TMDB integration with curated fallback; browser-only watchlist |
 | Authentication & schema | Supabase email auth and owner-scoped SQL migration; requires project setup |
+feat/supabase-auth-foundation
 | Collaborative movie rooms | Supabase-backed rooms, invite codes, chat, votes, and presence; requires setup |
+| Collaborative movie rooms | Local interaction preview only |
+main
 | AI recommendations | Local Lumi rules preview only |
 | Music Lounge | Sample queue and timer preview only |
 | Game Zone | Playable local rounds; no account-backed progress |
@@ -91,7 +101,11 @@ npm run dev
 
 Set `VITE_TMDB_API_KEY` in `.env` to enable live catalogue requests. The curated catalogue works without it. The same variable can be added to the Vercel project's Production/Preview/Development environment settings; redeploy after changing it.
 
+feat/supabase-auth-foundation
 For Supabase, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable anon key, never the service-role key). Apply the migrations in timestamp order under `supabase/migrations/` to your project, then configure email confirmation/redirect URLs in Supabase Auth and enable Realtime for the project. Add the same public settings to Vercel and redeploy. Without those settings, the app stays in clearly labeled local room-preview mode.
+=======
+For Supabase authentication, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable anon key, never the service-role key). Apply `supabase/migrations/20261202220000_user_data.sql` to your Supabase project and configure email confirmation/redirect URLs in Supabase Auth. Add the same public settings to Vercel and redeploy. Without those settings, the app stays in local mode and clearly reports that accounts are unavailable.
+main
 
 The Vercel configuration builds with `npm run build` and serves `dist`. CI uses the lockfile via `npm ci` and verifies the production build with `npm run build`.
 
