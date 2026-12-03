@@ -26,27 +26,7 @@ import AuthDialog from './components/AuthDialog'
 import { useAuth } from './lib/auth'
 import { supabase } from './lib/supabase'
 import { useWatchRoom } from './lib/useWatchRoom'
-
-const WATCHLIST_STORAGE_KEY = 'scenesync-watchlist-v2'
-const LEGACY_WATCHLIST_KEY = 'scenesync-watchlist'
-
-function loadInitialWatchlist(): Movie[] {
-  try {
-    const rawV2 = localStorage.getItem(WATCHLIST_STORAGE_KEY)
-    if (rawV2) {
-      const parsed = JSON.parse(rawV2)
-      if (Array.isArray(parsed)) return parsed
-    }
-    const rawLegacy = localStorage.getItem(LEGACY_WATCHLIST_KEY)
-    const legacyIds: number[] = rawLegacy ? JSON.parse(rawLegacy) : [2, 4]
-    if (Array.isArray(legacyIds)) {
-      return sampleMovies.filter((m) => legacyIds.includes(m.id))
-    }
-  } catch {
-    // Ignore corrupt localStorage entries and fall back to defaults.
-  }
-  return [sampleMovies[1], sampleMovies[3]]
-}
+import { useWatchlist } from './lib/useWatchlist'
 
 function formatSeconds(sec: number): string {
   const mins = Math.floor(sec / 60)
@@ -77,7 +57,8 @@ function App() {
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [catalogError, setCatalogError] = useState('')
   const [brokenPosters, setBrokenPosters] = useState<Record<number, boolean>>({})
-  const [savedMovies, setSavedMovies] = useState<Movie[]>(loadInitialWatchlist)
+  const watchlist = useWatchlist(user?.id ?? null, authStatus === 'loading')
+  const { movies: savedMovies, setMovies: setSavedMovies } = watchlist
   const [watchlistOnly, setWatchlistOnly] = useState(false)
   const [activeMovie, setActiveMovie] = useState<Movie>(sampleMovies[1])
 
@@ -196,10 +177,6 @@ function App() {
     setShowJoin(true)
     setJoinCode(inviteCode.toUpperCase())
   }, [])
-
-  useEffect(() => {
-    localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(savedMovies))
-  }, [savedMovies])
 
   useEffect(() => {
     setCatalogPage(1)
@@ -388,6 +365,7 @@ function App() {
   }, [watchlistOnly, savedMovies, catalog, query, genre, language, freeOnly, remoteMovies.length])
 
   const toggleSave = (movie: Movie) => {
+    if (watchlist.loading) return
     setSavedMovies((prev) => {
       const exists = prev.some((m) => m.id === movie.id)
       if (exists) {
@@ -1022,6 +1000,7 @@ function App() {
                       <button
                         type="button"
                         className={savedIds.has(m.id) ? 'heart-button saved' : 'heart-button'}
+                        disabled={watchlist.loading}
                         onClick={() => toggleSave(m)}
                         aria-label={savedIds.has(m.id) ? `Remove ${m.title} from watchlist` : `Save ${m.title} to watchlist`}
                       >
@@ -1085,6 +1064,17 @@ function App() {
                   View watchlist <ChevronRight size={15} />
                 </button>
               </div>
+              {watchlist.loading && (
+                <p className="watchlist-sync-message" role="status">
+                  Loading your account watchlist…
+                </p>
+              )}
+              {watchlist.error && (
+                <p className="watchlist-sync-message" role="alert">
+                  {watchlist.error}{' '}
+                  <button type="button" onClick={watchlist.retry}>Try again</button>
+                </p>
+              )}
             </section>
           )}
 

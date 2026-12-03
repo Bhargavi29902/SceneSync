@@ -298,3 +298,21 @@
 .auth-account .secondary-button {
   margin-top: 8px;
 }
+
+.watchlist-sync-message {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.watchlist-sync-message[role="alert"] {
+  color: #ff9ca6;
+}
+
+.watchlist-sync-message button {
+  margin-left: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--lime);
+  text-decoration: underline;
+}

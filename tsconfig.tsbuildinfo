@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/data.ts","./src/main.tsx","./src/vite-env.d.ts","./src/components/authdialog.tsx","./src/lib/auth.tsx","./src/lib/supabase.ts","./src/lib/usewatchroom.ts","./src/lib/watchrooms.ts"],"version":"5.6.3"}
+{"root":["./src/app.tsx","./src/data.ts","./src/main.tsx","./src/vite-env.d.ts","./src/components/authdialog.tsx","./src/lib/auth.tsx","./src/lib/supabase.ts","./src/lib/usewatchroom.ts","./src/lib/usewatchlist.ts","./src/lib/watchrooms.ts","./src/lib/watchlist.ts"],"version":"5.6.3"}
