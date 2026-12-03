@@ -26,7 +26,31 @@ import AuthDialog from './components/AuthDialog'
 import { useAuth } from './lib/auth'
 import { supabase } from './lib/supabase'
 import { useWatchRoom } from './lib/useWatchRoom'
+feat/supabase-auth-foundation
 import { useWatchlist } from './lib/useWatchlist'
+
+
+const WATCHLIST_STORAGE_KEY = 'scenesync-watchlist-v2'
+const LEGACY_WATCHLIST_KEY = 'scenesync-watchlist'
+
+function loadInitialWatchlist(): Movie[] {
+  try {
+    const rawV2 = localStorage.getItem(WATCHLIST_STORAGE_KEY)
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2)
+      if (Array.isArray(parsed)) return parsed
+    }
+    const rawLegacy = localStorage.getItem(LEGACY_WATCHLIST_KEY)
+    const legacyIds: number[] = rawLegacy ? JSON.parse(rawLegacy) : [2, 4]
+    if (Array.isArray(legacyIds)) {
+      return sampleMovies.filter((m) => legacyIds.includes(m.id))
+    }
+  } catch {
+    // Ignore corrupt localStorage entries and fall back to defaults.
+  }
+  return [sampleMovies[1], sampleMovies[3]]
+}
+main
 
 function formatSeconds(sec: number): string {
   const mins = Math.floor(sec / 60)
@@ -177,6 +201,13 @@ function App() {
     setShowJoin(true)
     setJoinCode(inviteCode.toUpperCase())
   }, [])
+feat/supabase-auth-foundation
+
+
+  useEffect(() => {
+    localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(savedMovies))
+  }, [savedMovies])
+main
 
   useEffect(() => {
     setCatalogPage(1)
