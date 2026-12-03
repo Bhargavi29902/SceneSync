@@ -24,6 +24,8 @@ import {
 } from './data'
 import AuthDialog from './components/AuthDialog'
 import { useAuth } from './lib/auth'
+import { supabase } from './lib/supabase'
+import { useWatchRoom } from './lib/useWatchRoom'
 
 const WATCHLIST_STORAGE_KEY = 'scenesync-watchlist-v2'
 const LEGACY_WATCHLIST_KEY = 'scenesync-watchlist'
@@ -79,10 +81,14 @@ function App() {
   const [watchlistOnly, setWatchlistOnly] = useState(false)
   const [activeMovie, setActiveMovie] = useState<Movie>(sampleMovies[1])
 
-  const [roomVote, setRoomVote] = useState<number | null>(null)
+  const [roomVote, setRoomVote] = useState<-1 | 1 | null>(null)
   const [roomTab, setRoomTab] = useState('Tonight')
   const [showJoin, setShowJoin] = useState(false)
+  const [showCreateRoom, setShowCreateRoom] = useState(false)
+  const [newRoomName, setNewRoomName] = useState('Friday, finally.')
+  const [newRoomPrivate, setNewRoomPrivate] = useState(false)
   const [joinCode, setJoinCode] = useState('')
+  const [roomFormError, setRoomFormError] = useState('')
   const [roomMessages, setRoomMessages] = useState<string[]>([
     'Pari: Wait, has anyone actually seen this one?',
   ])
@@ -90,6 +96,34 @@ function App() {
   const [roomCode, setRoomCode] = useState('SCN-482')
   const [copied, setCopied] = useState(false)
   const [shortlist, setShortlist] = useState<Movie[]>([sampleMovies[1], sampleMovies[5], sampleMovies[0]])
+  const watchRoom = useWatchRoom(user?.id ?? null, accountName)
+
+  useEffect(() => {
+    if (watchRoom.room) {
+      setRoomCode(watchRoom.room.code)
+      if (watchRoom.room.current_movie) setActiveMovie(watchRoom.room.current_movie)
+    } else if (supabase && !user) {
+      setRoomCode('SCN-482')
+    }
+  }, [watchRoom.room, user])
+
+  const roomMembers = useMemo(() => {
+    const members = new Map(watchRoom.members.map((member) => [member.user_id, member]))
+    for (const member of watchRoom.presence) members.set(member.user_id, member)
+    return [...members.values()]
+  }, [watchRoom.members, watchRoom.presence])
+  const liveMovieVotes = watchRoom.votes.filter((vote) => vote.movie_id === activeMovie.id)
+  const liveYesVotes = liveMovieVotes.filter((vote) => vote.vote === 1).length
+  const liveNoVotes = liveMovieVotes.filter((vote) => vote.vote === -1).length
+  const currentUserVote = liveMovieVotes.find((vote) => vote.user_id === user?.id)?.vote ?? null
+  const activeRoomVote = watchRoom.room ? currentUserVote : roomVote
+  const yesVoteCount = watchRoom.room ? liveYesVotes : roomVote === 1 ? 1 : 0
+  const noVoteCount = watchRoom.room ? liveNoVotes : roomVote === -1 ? 1 : 0
+  const voteWidth = watchRoom.room
+    ? roomMembers.length
+      ? `${Math.min(100, Math.round((liveYesVotes / roomMembers.length) * 100))}%`
+      : '0%'
+    : roomVote === 1 ? '75%' : '0%'
 
   const [queue, setQueue] = useState<Track[]>(initialTracks)
   const [playing, setPlaying] = useState(false)
@@ -154,6 +188,14 @@ function App() {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 350)
     return () => window.clearTimeout(timer)
   }, [query])
+
+  useEffect(() => {
+    const inviteCode = new URLSearchParams(window.location.search).get('room')
+    if (!inviteCode) return
+    setPage('rooms')
+    setShowJoin(true)
+    setJoinCode(inviteCode.toUpperCase())
+  }, [])
 
   useEffect(() => {
     localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(savedMovies))
@@ -366,6 +408,16 @@ function App() {
   }
 
   const takeToRoom = (movie: Movie) => {
+    if (watchRoom.room) {
+      if (watchRoom.room.owner_id !== user?.id) {
+        setRoomFormError('Only the room host can put a different film on the table.')
+      } else {
+        void chooseRoomMovie(movie)
+      }
+      setRoomTab('Tonight')
+      setPage('rooms')
+      return
+    }
     setActiveMovie(movie)
     setShortlist((prev) => (prev.some((m) => m.id === movie.id) ? prev : [movie, ...prev]))
     setRoomVote(null)
@@ -374,31 +426,133 @@ function App() {
     notify(`“${movie.title}” is on the table`)
   }
 
-  const joinRoom = () => {
+  const joinRoom = async () => {
     const code = joinCode.trim().toUpperCase()
+    if (!/^SCN-(?:[0-9]{3}|[A-F0-9]{12})$/.test(code)) {
+      setRoomFormError('Enter a valid demo code (SCN-482) or a 12-character room invite.')
+      return
+    }
+    setRoomFormError('')
+    if (supabase) {
+      if (!user) {
+        setAuthOpen(true)
+        setRoomFormError('Sign in before joining a real watch room.')
+        return
+      }
+      if (!/^SCN-[A-F0-9]{12}$/.test(code)) {
+        setRoomFormError('This is a demo invite code. Real rooms use a 12-character invite code.')
+        return
+      }
+      if (!await watchRoom.join(code)) return
+      setRoomCode(watchRoom.room?.code ?? code)
+      setCopied(false)
+      setShowJoin(false)
+      setJoinCode('')
+      setRoomVote(null)
+      notify(`Joined ${code}`)
+      return
+    }
+
     if (!/^SCN-[0-9]{3}$/.test(code)) {
-      notify('Enter a room code like SCN-482')
+      setRoomFormError('Real room invitations are unavailable until Supabase is configured.')
       return
     }
     setRoomCode(code)
     setCopied(false)
     setShowJoin(false)
     setJoinCode('')
-    notify(`Joined ${code} in demo mode`)
+    notify(`Joined ${code} in local demo mode`)
   }
 
-  const copyRoomCode = () => {
-    navigator.clipboard?.writeText(roomCode)
+  const createRoom = async () => {
+    setRoomFormError('')
+    if (supabase) {
+      if (!user) {
+        setAuthOpen(true)
+        setRoomFormError('Sign in before creating a real watch room.')
+        return
+      }
+      if (!newRoomName.trim()) {
+        setRoomFormError('Give your room a name first.')
+        return
+      }
+      if (!await watchRoom.create(newRoomName.trim(), newRoomPrivate, activeMovie)) return
+      setRoomVote(null)
+      setShowCreateRoom(false)
+      notify('Your watch room is ready to invite others.')
+      return
+    }
+
+    const nextCode = `SCN-${Math.floor(100 + Math.random() * 900)}`
+    setRoomCode(nextCode)
+    setCopied(false)
+    setRoomVote(null)
+    setShowCreateRoom(false)
+    notify(`Local demo room ${nextCode} created. Configure Supabase for shared rooms.`)
+  }
+
+  const copyRoomCode = async () => {
+    try {
+      await navigator.clipboard.writeText(roomCode)
+    } catch (clipboardError: unknown) {
+      setRoomFormError(
+        clipboardError instanceof Error
+          ? `Could not copy the invite code: ${clipboardError.message}`
+          : 'Could not copy the invite code. Select and copy it manually.',
+      )
+      return
+    }
     setCopied(true)
     if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
     copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000)
     notify('Room code copied!')
   }
 
-  const sendRoomMessage = () => {
-    if (!roomMessage.trim()) return
+  const copyRoomInvite = async () => {
+    try {
+      const inviteUrl = new URL(window.location.href)
+      inviteUrl.searchParams.set('room', roomCode)
+      await navigator.clipboard.writeText(inviteUrl.toString())
+      notify('Room invite link copied!')
+    } catch (clipboardError: unknown) {
+      setRoomFormError(
+        clipboardError instanceof Error
+          ? `Could not copy the invite link: ${clipboardError.message}`
+          : 'Could not copy the invite link. Copy the room code instead.',
+      )
+    }
+  }
+
+  const sendRoomMessage = async () => {
+    const body = roomMessage.trim()
+    if (!body) return
+    if (watchRoom.room) {
+      if (!await watchRoom.send(body)) return
+      setRoomMessage('')
+      return
+    }
     setRoomMessages((v) => [...v, `You: ${roomMessage.trim()}`])
     setRoomMessage('')
+  }
+
+  const chooseRoomMovie = async (movie: Movie) => {
+    if (watchRoom.room && watchRoom.room.owner_id !== user?.id) {
+      setRoomFormError('Only the room host can change tonight’s movie.')
+      return
+    }
+    if (watchRoom.room && !await watchRoom.selectMovie(movie)) return
+    setActiveMovie(movie)
+    setRoomVote(null)
+    setRoomTab('Tonight')
+    setRoomFormError('')
+    notify(`Switched tonight’s pick to “${movie.title}”`)
+  }
+
+  const voteOnMovie = async (vote: -1 | 1) => {
+    if (watchRoom.room) {
+      if (!await watchRoom.vote(activeMovie.id, vote)) return
+    }
+    setRoomVote(vote)
   }
 
   useEffect(() => {
@@ -955,30 +1109,69 @@ function App() {
                   <button
                     type="button"
                     className="primary-button"
-                    onClick={() => {
-                      const nextCode = `SCN-${Math.floor(100 + Math.random() * 900)}`
-                      setRoomCode(nextCode)
-                      setCopied(false)
-                      setRoomVote(null)
-                      notify(`New room ${nextCode} created!`)
-                    }}
+                    onClick={() => setShowCreateRoom((open) => !open)}
+                    disabled={watchRoom.loading}
                   >
                     <Plus size={16} /> Create a room
                   </button>
                 </div>
               </div>
 
+              {showCreateRoom && (
+                <form
+                  className="join-room-panel room-create-panel"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void createRoom()
+                  }}
+                >
+                  <label>
+                    Room name
+                    <input
+                      aria-label="Room name"
+                      maxLength={80}
+                      onChange={(event) => setNewRoomName(event.target.value)}
+                      required
+                      value={newRoomName}
+                    />
+                  </label>
+                  {supabase && (
+                    <label className="room-private-toggle">
+                      <input
+                        checked={newRoomPrivate}
+                        onChange={(event) => setNewRoomPrivate(event.target.checked)}
+                        type="checkbox"
+                      />
+                      Private invite-only room
+                    </label>
+                  )}
+                  <button type="submit" className="primary-button" disabled={watchRoom.loading}>
+                    <Plus size={14} /> {watchRoom.loading ? 'Creating…' : 'Create room'}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Cancel room creation"
+                    onClick={() => setShowCreateRoom(false)}
+                  >
+                    <X size={16} />
+                  </button>
+                </form>
+              )}
+
               {showJoin && (
-                <div className="join-room-panel">
+                <form className="join-room-panel" onSubmit={(event) => {
+                  event.preventDefault()
+                  void joinRoom()
+                }}>
                   <input
                     aria-label="Room code"
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && joinRoom()}
-                    placeholder="Room code e.g. SCN-482"
+                    placeholder={supabase ? 'Room code e.g. SCN-1A2B3C4D5E6F' : 'Demo room code e.g. SCN-482'}
                   />
-                  <button type="button" className="primary-button" onClick={joinRoom}>
-                    Join room <ChevronRight size={14} />
+                  <button type="submit" className="primary-button" disabled={watchRoom.loading}>
+                    {watchRoom.loading ? 'Joining…' : 'Join room'} <ChevronRight size={14} />
                   </button>
                   <button
                     type="button"
@@ -988,6 +1181,26 @@ function App() {
                   >
                     <X size={16} />
                   </button>
+                </form>
+              )}
+
+              {(roomFormError || watchRoom.error) && (
+                <p className="room-error" role="alert">{roomFormError || watchRoom.error}</p>
+              )}
+              {watchRoom.room ? (
+                <div className={watchRoom.connected ? 'room-connection connected' : 'room-connection'}>
+                  {watchRoom.connected
+                    ? 'Connected to your shared Supabase room.'
+                    : 'Room is saved. Connecting to live updates…'}
+                  <button type="button" onClick={() => {
+                    watchRoom.close()
+                    setRoomCode('SCN-482')
+                    setRoomVote(null)
+                  }}>Disconnect</button>
+                </div>
+              ) : (
+                <div className="room-connection demo-connection">
+                  Local preview only — room activity is not shared or saved.
                 </div>
               )}
 
@@ -995,39 +1208,53 @@ function App() {
                 <div className="room-main">
                   <div className="room-topline">
                     <div>
-                      <span className="live-pill">
-                        <i /> ROOM IS LIVE
+                      <span className={watchRoom.connected ? 'live-pill' : 'live-pill room-demo-pill'}>
+                        <i /> {watchRoom.connected ? 'ROOM IS LIVE' : 'LOCAL PREVIEW'}
                       </span>
-                      <h2>Friday, finally.</h2>
+                      <h2>{watchRoom.room?.name || 'Friday, finally.'}</h2>
                       <p>
-                        THE USUAL SUSPECTS <span>·</span> 4 MEMBERS
+                        {watchRoom.room?.is_private ? 'PRIVATE ROOM' : watchRoom.room ? 'PUBLIC ROOM' : 'DEMO ROOM'}
+                        <span>·</span>
+                        {watchRoom.room
+                          ? `${roomMembers.length} ${roomMembers.length === 1 ? 'MEMBER' : 'MEMBERS'}`
+                          : 'SAMPLE ACTIVITY'}
                       </p>
                     </div>
                     <div className="room-code">
                       <small>ROOM CODE</small>
                       <b>{roomCode}</b>
-                      <button type="button" onClick={copyRoomCode}>
+                      <button type="button" onClick={() => void copyRoomCode()}>
                         {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'COPIED' : 'COPY'}
                       </button>
                     </div>
                   </div>
 
                   <div className="member-row">
-                    <div className="avatar-stack">
-                      <div className="avatar av1">B</div>
-                      <div className="avatar av2">P</div>
-                      <div className="avatar av3">S</div>
-                      <div className="avatar av4">R</div>
-                    </div>
-                    <span>Bhargavi, Pari, Shafiya + 1</span>
+                    {watchRoom.room ? (
+                      <>
+                        <div className="avatar-stack" aria-label={`${roomMembers.length} room members`}>
+                          {roomMembers.slice(0, 5).map((member, index) => (
+                            <div
+                              className={`avatar ${['av1', 'av2', 'av3', 'av4'][index % 4]}`}
+                              key={member.user_id}
+                              title={member.display_name}
+                            >
+                              {member.display_name.slice(0, 1).toUpperCase()}
+                            </div>
+                          ))}
+                        </div>
+                        <span>
+                          {roomMembers.map((member) => member.display_name).join(', ') || 'Loading members…'}
+                        </span>
+                      </>
+                    ) : (
+                      <span>Local demo participants are not connected.</span>
+                    )}
                     <button
                       type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(`${window.location.origin}/?room=${roomCode}`)
-                        notify(`Invite link for ${roomCode} copied!`)
-                      }}
+                      onClick={() => void copyRoomInvite()}
                     >
-                      <Plus size={14} /> Invite
+                      <Plus size={14} /> Copy invite
                     </button>
                   </div>
 
@@ -1064,29 +1291,27 @@ function App() {
                           <div className="vote-meter">
                             <span
                               style={{
-                                width: roomVote === 1 ? '75%' : '50%',
+                                width: voteWidth,
                               }}
                             />
                           </div>
                           <small>
-                            {roomVote === null
-                              ? '2 of 4 people have voted yes'
-                              : roomVote === 1
-                                ? '3 of 4 voted yes · You’re in'
-                                : '2 of 4 voted yes · You passed for tonight'}
+                            {watchRoom.room
+                              ? `${yesVoteCount} yes · ${noVoteCount} no · ${liveMovieVotes.length} of ${roomMembers.length} voted`
+                              : `Local demo vote · ${activeRoomVote === 1 ? 'you’re in' : activeRoomVote === -1 ? 'you passed' : 'cast a preview vote'}`}
                           </small>
                           <div className="vote-actions">
                             <button
                               type="button"
-                              className={roomVote === 1 ? 'vote-yes chosen' : 'vote-yes'}
-                              onClick={() => setRoomVote(1)}
+                              className={activeRoomVote === 1 ? 'vote-yes chosen' : 'vote-yes'}
+                              onClick={() => void voteOnMovie(1)}
                             >
                               <Heart size={15} fill="currentColor" /> I&apos;m in
                             </button>
                             <button
                               type="button"
-                              className={roomVote === 0 ? 'vote-no chosen' : 'vote-no'}
-                              onClick={() => setRoomVote(0)}
+                              className={activeRoomVote === -1 ? 'vote-no chosen' : 'vote-no'}
+                              onClick={() => void voteOnMovie(-1)}
                             >
                               <X size={15} /> Not tonight
                             </button>
@@ -1097,10 +1322,20 @@ function App() {
                       <div className="room-bottom-note">
                         <MessageCircle size={16} />
                         <span>
-                          <b>{roomMessages[roomMessages.length - 1]?.split(':')[0] || 'Pari'}:</b> “
-                          {roomMessages[roomMessages.length - 1]?.split(':').slice(1).join(':').trim() ||
-                            'Wait, has anyone actually seen this one?'}
-                          ”
+                          {watchRoom.room && watchRoom.messages.length > 0
+                            ? <>
+                              <b>{watchRoom.messages[watchRoom.messages.length - 1].sender_name}:</b> “
+                              {watchRoom.messages[watchRoom.messages.length - 1].body}”
+                            </>
+                            : watchRoom.room
+                              ? 'No messages yet. Start the conversation.'
+                              : <>
+                                <b>{roomMessages[roomMessages.length - 1]?.split(':')[0] || 'Demo'}:</b> “
+                                {roomMessages[roomMessages.length - 1]?.split(':').slice(1).join(':').trim() ||
+                                  'Local sample message — no one else can see this.'}
+                                ”
+                              </>
+                          }
                         </span>
                         <button type="button" onClick={() => setRoomTab('Room chat')}>
                           Open chat <ChevronRight size={14} />
@@ -1128,12 +1363,8 @@ function App() {
                               <button
                                 type="button"
                                 className="secondary-button"
-                                onClick={() => {
-                                  setActiveMovie(m)
-                                  setRoomVote(null)
-                                  setRoomTab('Tonight')
-                                  notify(`Switched tonight’s pick to “${m.title}”`)
-                                }}
+                                disabled={Boolean(watchRoom.room && watchRoom.room.owner_id !== user?.id)}
+                                onClick={() => void chooseRoomMovie(m)}
                               >
                                 Put on table
                               </button>
@@ -1157,22 +1388,42 @@ function App() {
                   {roomTab === 'Room chat' && (
                     <div className="room-chat">
                       <div className="room-chat-messages" ref={roomMessagesRef}>
-                        {roomMessages.map((m, i) => (
-                          <p key={i}>{m}</p>
-                        ))}
+                        {watchRoom.room
+                          ? watchRoom.messages.map((message) => (
+                            <p key={message.id}>
+                              <b>{message.sender_name}:</b> {message.body}
+                            </p>
+                          ))
+                          : roomMessages.map((message, index) => (
+                            <p key={`${index}-${message}`}>{message}</p>
+                          ))}
+                        {watchRoom.room && watchRoom.messages.length === 0 && (
+                          <p className="room-chat-empty">No messages yet. Start the conversation.</p>
+                        )}
                       </div>
                       <div className="room-chat-compose">
                         <input
                           aria-label="Room chat message"
                           value={roomMessage}
                           onChange={(e) => setRoomMessage(e.target.value)}
-                          onKeyDown={(e) => e.key === 'Enter' && sendRoomMessage()}
+                          maxLength={1000}
+                          onKeyDown={(e) => e.key === 'Enter' && void sendRoomMessage()}
                           placeholder="Message your crew…"
                         />
-                        <button type="button" aria-label="Send room message" onClick={sendRoomMessage}>
+                        <button
+                          type="button"
+                          aria-label="Send room message"
+                          disabled={!roomMessage.trim()}
+                          onClick={() => void sendRoomMessage()}
+                        >
                           <Send size={15} />
                         </button>
                       </div>
+                      {!watchRoom.room && (
+                        <small className="room-chat-demo-note">
+                          Preview messages stay in this browser session; they are not sent to anyone.
+                        </small>
+                      )}
                     </div>
                   )}
 
