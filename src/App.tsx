@@ -24,11 +24,8 @@ import {
 } from './data'
 import AuthDialog from './components/AuthDialog'
 import { useAuth } from './lib/auth'
-feat/supabase-auth-foundation
 import { supabase } from './lib/supabase'
 import { useWatchRoom } from './lib/useWatchRoom'
-
-main
 
 const WATCHLIST_STORAGE_KEY = 'scenesync-watchlist-v2'
 const LEGACY_WATCHLIST_KEY = 'scenesync-watchlist'
