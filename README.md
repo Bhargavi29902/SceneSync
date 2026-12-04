@@ -14,7 +14,7 @@ SceneSync currently brings four entertainment experiences together in one interf
 ### 🎥 1. Movie Discovery & Matching
 - Browse a curated catalogue; optionally load searchable, filterable movies and provider availability from TMDB.
 - Save movies to a browser watchlist; when signed in with Supabase configured, the list syncs to the user's account.
-
+- Mark films as watched, add a 1–10 rating and an optional review, and view the history in My Scene.
 - Create or join invite-based shared rooms with member-scoped chat and movie voting when Supabase is configured; without it, the clearly labeled local room preview is not shared.
 
 ### 🤖 2. AI-Powered Recommendations
@@ -55,7 +55,7 @@ Play the included local movie-trivia and guessing rounds.
 
 The current repository is a Vite single-page application. Movie data is fetched directly from TMDB when a key is configured; the sample catalogue is used otherwise. Watchlist storage uses browser `localStorage`. Other experiences are local previews and do not imply a connected backend.
 
-Supabase email authentication, owner-scoped profile and watched-movie tables, per-account watchlist syncing, and shared watch rooms are available when configured. Watch rooms support persistent room creation/joining, member-scoped chat and voting, and private Supabase Realtime presence. Profile editing, playback synchronization, and server-side AI are not configured.
+Supabase email authentication, owner-scoped profile and watched-movie tables, per-account watchlist syncing, profile display-name editing, watched history with ratings/reviews, and shared watch rooms are available when configured. Watch rooms support persistent room creation/joining, member-scoped chat and voting, and private Supabase Realtime presence. Playback synchronization and server-side AI are not configured.
 
 ---
 
@@ -76,6 +76,7 @@ SceneSync is being developed as a full-stack portfolio project, with features im
 | Project foundation | Vite build, CI, and Vercel settings configured |
 | Movie discovery | TMDB integration with curated fallback; local watchlist with optional Supabase account sync |
 | Authentication & schema | Supabase email auth and owner-scoped SQL migration; requires project setup |
+| My Scene | Persistent watched history, ratings, reviews, and profile display-name editing; requires project setup for account sync |
 | Collaborative movie rooms | Supabase-backed rooms, invite codes, chat, votes, and presence; requires setup |
 | AI recommendations | Local Lumi rules preview only |
 | Music Lounge | Sample queue and timer preview only |

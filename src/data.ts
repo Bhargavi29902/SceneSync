@@ -1,4 +1,4 @@
-export type Page = 'discover' | 'rooms' | 'music' | 'games' | 'lumi'
+export type Page = 'discover' | 'myscene' | 'rooms' | 'music' | 'games' | 'lumi'
 
 export type Movie = {
   id: number

@@ -74,7 +74,7 @@
   .sidebar nav {
     height: 100%;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     align-items: center;
     gap: 3px;
   }
@@ -315,4 +315,236 @@
   background: transparent;
   color: var(--lime);
   text-decoration: underline;
+}
+
+.my-scene-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, .75fr) minmax(0, 1.5fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.scene-panel {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+
+.scene-panel h2 {
+  margin: 8px 0 18px;
+  font: 500 21px 'Space Grotesk';
+  letter-spacing: -.5px;
+}
+
+.profile-edit-form {
+  display: grid;
+  gap: 10px;
+}
+
+.profile-edit-form label,
+.watched-add-form label {
+  display: grid;
+  gap: 6px;
+  color: #b6b1bb;
+  font-size: 10px;
+}
+
+.profile-edit-form input,
+.watched-add-form select,
+.watched-add-form textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 9px 10px;
+  border: 1px solid #35333d;
+  border-radius: 5px;
+  background: #111116;
+  color: var(--cream);
+  font-size: 11px;
+}
+
+.profile-edit-form input:disabled {
+  color: var(--muted);
+}
+
+.scene-hint,
+.scene-error {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.scene-error {
+  color: #ff9ca6;
+}
+
+.scene-error button {
+  border: 0;
+  background: transparent;
+  color: var(--lime);
+  text-decoration: underline;
+}
+
+.scene-section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.scene-section-heading h2 {
+  margin-bottom: 15px;
+}
+
+.scene-count {
+  padding-bottom: 19px;
+  color: var(--muted);
+  font: 9px 'DM Mono';
+}
+
+.watched-add-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  align-items: end;
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid #34333b;
+  border-radius: 7px;
+  background: #202026;
+}
+
+.watched-selected-movie {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+
+.watched-selected-movie img {
+  width: 38px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+
+.watched-selected-movie small,
+.watched-selected-movie b,
+.watched-selected-movie span {
+  display: block;
+}
+
+.watched-selected-movie small {
+  color: var(--muted);
+  font: 8px 'DM Mono';
+}
+
+.watched-selected-movie b {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.watched-selected-movie span {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.watched-add-form .watched-review-label {
+  grid-column: 1 / -1;
+}
+
+.watched-add-form textarea {
+  resize: vertical;
+  min-height: 58px;
+}
+
+.watched-add-form .primary-button {
+  justify-content: center;
+  grid-column: 1 / -1;
+}
+
+.watched-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.watched-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #2d2c33;
+  border-radius: 6px;
+  background: #1d1d23;
+}
+
+.watched-entry > img,
+.watched-poster-fallback {
+  width: 46px;
+  height: 66px;
+  flex: 0 0 auto;
+  border-radius: 3px;
+  object-fit: cover;
+  background: #28272e;
+}
+
+.watched-poster-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.watched-entry-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.watched-entry-copy > b,
+.watched-entry-copy > small {
+  display: block;
+}
+
+.watched-entry-copy > b {
+  overflow: hidden;
+  color: var(--cream);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watched-entry-copy > small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.watched-entry-copy > p {
+  margin: 5px 0 0;
+  color: #bdb8c0;
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.watched-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--lime);
+  font: 10px 'DM Mono';
+}
+
+.scene-empty-state {
+  margin-top: 14px;
+}
+
+@media (max-width: 850px) {
+  .my-scene-grid {
+    grid-template-columns: 1fr;
+  }
 }
