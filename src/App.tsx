@@ -28,6 +28,7 @@ import { supabase } from './lib/supabase'
 import { useWatchRoom } from './lib/useWatchRoom'
 import { useWatchlist } from './lib/useWatchlist'
 import { useWatchedMovies } from './lib/useWatchedMovies'
+import { useGameProgress } from './lib/useGameProgress'
 import { loadProfile, updateProfile } from './lib/profile'
 
 function formatSeconds(sec: number): string {
@@ -67,6 +68,7 @@ function App() {
   const watchlist = useWatchlist(user?.id ?? null, authStatus === 'loading')
   const { movies: savedMovies, setMovies: setSavedMovies } = watchlist
   const watched = useWatchedMovies(user?.id ?? null, authStatus === 'loading')
+  const gameProgress = useGameProgress(user?.id ?? null, authStatus === 'loading')
   const [watchedRating, setWatchedRating] = useState('8')
   const [watchedReview, setWatchedReview] = useState('')
   const [watchlistOnly, setWatchlistOnly] = useState(false)
@@ -127,7 +129,7 @@ function App() {
   const [question, setQuestion] = useState(0)
   const [answer, setAnswer] = useState<number | null>(null)
   const [score, setScore] = useState(0)
-  const [xp, setXp] = useState(120)
+  const [savingGameResult, setSavingGameResult] = useState(false)
 
   const [chat, setChat] = useState([
     {
@@ -677,6 +679,10 @@ function App() {
   }, [activeGame])
 
   const startGame = (mode: GameMode) => {
+    if (!gameProgress.ready) {
+      notify(gameProgress.loading ? 'Loading your game progress…' : 'Retry loading your game progress before playing.')
+      return
+    }
     setActiveGame(mode)
     setQuestion(0)
     setAnswer(null)
@@ -694,14 +700,17 @@ function App() {
     }
   }
 
-  const advanceQuestion = () => {
-    if (!currentDeck) return
+  const advanceQuestion = async () => {
+    if (!currentDeck || savingGameResult) return
     if (question < currentDeck.questions.length - 1) {
       setQuestion((q) => q + 1)
       setAnswer(null)
     } else {
       const earned = score * 30
-      setXp((prev) => prev + earned)
+      setSavingGameResult(true)
+      const saved = await gameProgress.recordResult(score, currentDeck.questions.length)
+      setSavingGameResult(false)
+      if (!saved) return
       setActiveGame(null)
       notify(`Round complete · ${score}/${currentDeck.questions.length} correct (+${earned} XP)`)
       setQuestion(0)
@@ -1855,11 +1864,17 @@ function App() {
                 <div className="streak-card">
                   <Flame size={20} />
                   <div>
-                    <b>03</b>
-                    <small>DAY STREAK · {xp} XP</small>
+                    <b>{gameProgress.progress.gamesPlayed}</b>
+                    <small>ROUNDS PLAYED · {gameProgress.progress.xp} XP</small>
                   </div>
                 </div>
               </div>
+              {gameProgress.error && (
+                <p className="watchlist-sync-message" role="alert">
+                  {gameProgress.error}
+                  <button type="button" onClick={gameProgress.retry}>Retry</button>
+                </p>
+              )}
 
               <div className="game-feature">
                 <div className="game-feature-copy">
@@ -1987,12 +2002,24 @@ function App() {
                             : 'Not quite — now you know.'}
                         </b>
                         <p>{currentQuestion.why}</p>
-                        <button type="button" className="primary-button" onClick={advanceQuestion}>
-                          {question === currentDeck.questions.length - 1
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={advanceQuestion}
+                          disabled={savingGameResult}
+                        >
+                          {savingGameResult
+                            ? 'Saving score…'
+                            : question === currentDeck.questions.length - 1
                             ? 'Finish game'
                             : 'Next question'}{' '}
-                          <ChevronRight size={15} />
+                          {!savingGameResult && <ChevronRight size={15} />}
                         </button>
+                        {gameProgress.error && (
+                          <p className="watchlist-sync-message" role="alert">
+                            {gameProgress.error} Select the button to retry saving.
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>
