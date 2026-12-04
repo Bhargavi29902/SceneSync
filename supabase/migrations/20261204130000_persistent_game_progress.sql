@@ -63,3 +63,56 @@ $$;
 
 revoke execute on function public.record_game_result(integer, integer) from public, anon;
 grant execute on function public.record_game_result(integer, integer) to authenticated;
+
+create function public.get_game_leaderboard(p_limit integer default 10)
+returns table (
+  rank bigint,
+  display_name text,
+  xp integer,
+  games_played integer,
+  correct_answers integer
+)
+language plpgsql
+security definer
+set search_path = ''
+stable
+as $$
+declare
+  safe_limit integer := least(greatest(coalesce(p_limit, 10), 1), 50);
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication is required to view the leaderboard.';
+  end if;
+
+  return query
+    with ranked as (
+      select
+        row_number() over (
+          order by
+            public.game_progress.xp desc,
+            public.game_progress.correct_answers desc,
+            public.game_progress.games_played desc,
+            coalesce(nullif(public.profiles.display_name, ''), 'SceneSync member') asc
+        )::bigint as member_rank,
+        coalesce(nullif(public.profiles.display_name, ''), 'SceneSync member') as member_name,
+        public.game_progress.xp,
+        public.game_progress.games_played,
+        public.game_progress.correct_answers
+      from public.game_progress
+      join public.profiles on public.profiles.id = public.game_progress.user_id
+      where public.game_progress.games_played > 0
+      order by member_rank
+      limit safe_limit
+    )
+    select
+      ranked.member_rank,
+      ranked.member_name,
+      ranked.xp,
+      ranked.games_played,
+      ranked.correct_answers
+    from ranked;
+end;
+$$;
+
+revoke execute on function public.get_game_leaderboard(integer) from public, anon;
+grant execute on function public.get_game_leaderboard(integer) to authenticated;

@@ -1876,6 +1876,74 @@ function App() {
                 </p>
               )}
 
+              <div className="game-achievements" aria-label="Game achievements">
+                {[
+                  {
+                    name: 'First Scene',
+                    detail: 'Complete your first round',
+                    unlocked: gameProgress.progress.gamesPlayed >= 1,
+                  },
+                  {
+                    name: 'Sharp Eye',
+                    detail: 'Answer 5 questions correctly',
+                    unlocked: gameProgress.progress.correctAnswers >= 5,
+                  },
+                  {
+                    name: 'Scene Veteran',
+                    detail: 'Complete 10 rounds',
+                    unlocked: gameProgress.progress.gamesPlayed >= 10,
+                  },
+                  {
+                    name: 'XP Collector',
+                    detail: 'Earn 300 XP',
+                    unlocked: gameProgress.progress.xp >= 300,
+                  },
+                ].map((achievement) => (
+                  <div
+                    key={achievement.name}
+                    className={`achievement-card ${achievement.unlocked ? 'unlocked' : ''}`}
+                  >
+                    <span>{achievement.unlocked ? <Check size={14} /> : <Trophy size={14} />}</span>
+                    <div>
+                      <b>{achievement.name}</b>
+                      <small>{achievement.detail}</small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="leaderboard-section">
+                <div className="leaderboard-heading">
+                  <div>
+                    <span className="eyebrow-mini">CINEMA CHAMPIONS</span>
+                    <h2>Leaderboard</h2>
+                  </div>
+                  <Trophy size={18} />
+                </div>
+                {!user ? (
+                  <p className="integration-note">Sign in to view and enter the account leaderboard.</p>
+                ) : gameProgress.leaderboardLoading ? (
+                  <p className="integration-note">Loading rankings…</p>
+                ) : gameProgress.leaderboardError ? (
+                  <p className="watchlist-sync-message" role="alert">
+                    {gameProgress.leaderboardError}
+                  </p>
+                ) : gameProgress.leaderboard.length === 0 ? (
+                  <p className="integration-note">No leaderboard scores yet. Complete a round to set the first score.</p>
+                ) : (
+                  <ol className="leaderboard-list">
+                    {gameProgress.leaderboard.map((entry) => (
+                      <li key={`${entry.rank}-${entry.displayName}`} className={entry.rank === 1 ? 'leaderboard-first' : ''}>
+                        <span className="leaderboard-rank">#{entry.rank}</span>
+                        <b>{entry.displayName}</b>
+                        <small>{entry.gamesPlayed} rounds · {entry.correctAnswers} correct</small>
+                        <strong>{entry.xp} XP</strong>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+
               <div className="game-feature">
                 <div className="game-feature-copy">
                   <span className="feature-tag">

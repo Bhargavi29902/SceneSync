@@ -6,6 +6,14 @@ export interface GameProgress {
   correctAnswers: number
 }
 
+export interface LeaderboardEntry {
+  rank: number
+  displayName: string
+  xp: number
+  gamesPlayed: number
+  correctAnswers: number
+}
+
 export const initialGameProgress: GameProgress = {
   xp: 120,
   gamesPlayed: 0,
@@ -65,4 +73,35 @@ export async function saveGameResult(
   const row: unknown = Array.isArray(data) ? data[0] : null
   if (!row) throw new Error('The saved game result was not returned.')
   return parseGameProgress(row)
+}
+
+export async function loadGameLeaderboard(limit = 10): Promise<LeaderboardEntry[]> {
+  if (!supabase) throw new Error('Leaderboards are not configured.')
+
+  const { data, error } = await supabase.rpc('get_game_leaderboard', {
+    p_limit: limit,
+  })
+
+  if (error) throw error
+  if (!Array.isArray(data)) return []
+
+  return data.flatMap((entry: unknown) => {
+    if (!isRecord(entry)) return []
+    if (
+      !isNonNegativeInteger(entry.rank) ||
+      typeof entry.display_name !== 'string' ||
+      !isNonNegativeInteger(entry.xp) ||
+      !isNonNegativeInteger(entry.games_played) ||
+      !isNonNegativeInteger(entry.correct_answers)
+    ) {
+      return []
+    }
+    return [{
+      rank: entry.rank,
+      displayName: entry.display_name,
+      xp: entry.xp,
+      gamesPlayed: entry.games_played,
+      correctAnswers: entry.correct_answers,
+    }]
+  })
 }
