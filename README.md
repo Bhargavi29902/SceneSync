@@ -13,6 +13,7 @@ SceneSync currently brings four entertainment experiences together in one interf
 
 ### 🎥 1. Movie Discovery & Matching
 - Browse a curated catalogue; optionally load searchable, filterable movies and provider availability from TMDB.
+- Preview a movie's synopsis, cast, poster, and regional streaming options before adding it to a room.
 - Save movies to a browser watchlist; when signed in with Supabase configured, the list syncs to the user's account.
 - Mark films as watched, add a 1–10 rating and an optional review, and view the history in My Scene.
 - Create or join invite-based shared rooms with member-scoped chat and movie voting when Supabase is configured; without it, the clearly labeled local room preview is not shared.
