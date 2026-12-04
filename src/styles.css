@@ -548,3 +548,133 @@
     grid-template-columns: 1fr;
   }
 }
+
+.game-achievements {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.achievement-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 68px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #15151a;
+  opacity: .55;
+}
+
+.achievement-card.unlocked {
+  border-color: #d4f36a55;
+  opacity: 1;
+}
+
+.achievement-card > span {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--lime);
+}
+
+.achievement-card b,
+.achievement-card small {
+  display: block;
+}
+
+.achievement-card b {
+  font-size: 11px;
+}
+
+.achievement-card small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.leaderboard-section {
+  margin-bottom: 18px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: #131318;
+}
+
+.leaderboard-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  color: var(--lime);
+}
+
+.leaderboard-heading h2 {
+  margin: 3px 0 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  color: var(--cream);
+}
+
+.leaderboard-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaderboard-list li {
+  display: grid;
+  grid-template-columns: 44px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.leaderboard-list li:first-child {
+  border-top: 0;
+}
+
+.leaderboard-first {
+  color: var(--lime);
+}
+
+.leaderboard-rank {
+  color: var(--muted);
+  font-family: 'DM Mono', monospace;
+}
+
+.leaderboard-list small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.leaderboard-list strong {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+}
+
+@media (max-width: 850px) {
+  .game-achievements {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .leaderboard-list li {
+    grid-template-columns: 38px 1fr auto;
+  }
+
+  .leaderboard-list small {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .game-achievements {
+    grid-template-columns: 1fr;
+  }
+}

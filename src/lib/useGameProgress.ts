@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import {
   initialGameProgress,
   loadGameProgress,
+  loadGameLeaderboard,
   saveGameResult,
   type GameProgress,
+  type LeaderboardEntry,
 } from './gameProgress'
 import { supabase } from './supabase'
 
@@ -44,6 +46,9 @@ export function useGameProgress(userId: string | null, authLoading: boolean) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false)
+  const [leaderboardError, setLeaderboardError] = useState('')
   const activeUserId = useRef(userId)
   activeUserId.current = userId
 
@@ -78,6 +83,36 @@ export function useGameProgress(userId: string | null, authLoading: boolean) {
 
     return () => { active = false }
   }, [userId, authLoading, attempt])
+
+  useEffect(() => {
+    if (authLoading) return
+    if (!userId || !supabase) {
+      setLeaderboard([])
+      setLeaderboardError('')
+      setLeaderboardLoading(false)
+      return
+    }
+
+    let active = true
+    setLeaderboardLoading(true)
+    setLeaderboardError('')
+    void loadGameLeaderboard(10)
+      .then((entries) => {
+        if (active) setLeaderboard(entries)
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setLeaderboardError(
+            loadError instanceof Error ? loadError.message : 'Could not load the leaderboard.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setLeaderboardLoading(false)
+      })
+
+    return () => { active = false }
+  }, [userId, authLoading, progress.xp, progress.gamesPlayed, progress.correctAnswers])
 
   const recordResult = async (correctAnswers: number, questionCount: number) => {
     setError('')
@@ -119,6 +154,9 @@ export function useGameProgress(userId: string | null, authLoading: boolean) {
     loading,
     error,
     recordResult,
+    leaderboard,
+    leaderboardLoading,
+    leaderboardError,
     retry: () => setAttempt((value) => value + 1),
   }
 }

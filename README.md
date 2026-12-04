@@ -36,7 +36,7 @@ Play the included local movie-trivia and guessing rounds.
 - Actor Connections
 
 **Progress**
-- Completed rounds award XP and update games-played and correct-answer totals. Guest progress is saved in browser storage; signed-in progress is account-backed when the game-progress migration is applied. Multiplayer and leaderboards are not implemented.
+- Completed rounds award XP and update games-played and correct-answer totals. Guest progress is saved in browser storage; signed-in progress is account-backed when the game-progress migration is applied. Achievements are calculated from persisted totals. An authenticated account leaderboard is available after applying the migration; it is not a multiplayer lobby.
 
 ---
 
@@ -80,7 +80,7 @@ SceneSync is being developed as a full-stack portfolio project, with features im
 | Collaborative movie rooms | Supabase-backed rooms, invite codes, chat, votes, and presence; requires setup |
 | AI recommendations | Local Lumi rules preview only |
 | Music Lounge | Sample queue and timer preview only |
-| Game Zone | Playable rounds with local guest progress or account-backed XP and score totals; requires project setup for account sync |
+| Game Zone | Playable rounds with local guest progress, account-backed XP and achievements, plus an authenticated leaderboard; requires project setup |
 | Testing & deployment | Production build and CI build; no automated app tests yet |
 
 ## Development
