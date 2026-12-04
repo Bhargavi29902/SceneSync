@@ -4,7 +4,7 @@ import {
   Plus, Play, Pause, Heart, Star, Clock3, ChevronRight, ChevronLeft, Send, WandSparkles,
   Volume2, SkipBack, SkipForward, Shuffle, Repeat2, MoreHorizontal, Trophy,
   Flame, Check, X, Copy, Bookmark, CalendarDays, MessageCircle,
-  ArrowUpRight, Film, Headphones, Zap, CircleHelp, Link2, Trash2
+  ArrowUpRight, Film, Headphones, Zap, CircleHelp, Link2, Trash2, UserRound
 } from 'lucide-react'
 import {
   type GameMode,
@@ -27,6 +27,8 @@ import { useAuth } from './lib/auth'
 import { supabase } from './lib/supabase'
 import { useWatchRoom } from './lib/useWatchRoom'
 import { useWatchlist } from './lib/useWatchlist'
+import { useWatchedMovies } from './lib/useWatchedMovies'
+import { loadProfile, updateProfile } from './lib/profile'
 
 function formatSeconds(sec: number): string {
   const mins = Math.floor(sec / 60)
@@ -37,11 +39,16 @@ function formatSeconds(sec: number): string {
 function App() {
   const [authOpen, setAuthOpen] = useState(false)
   const { user, status: authStatus } = useAuth()
-  const accountName =
+  const initialAccountName =
     (typeof user?.user_metadata.display_name === 'string' &&
       user.user_metadata.display_name.trim()) ||
     user?.email?.split('@')[0] ||
     'Guest'
+  const [profileName, setProfileName] = useState(initialAccountName)
+  const [profileDraft, setProfileDraft] = useState(initialAccountName)
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const accountName = profileName
   const accountInitial = accountName.slice(0, 1).toUpperCase()
   const [page, setPage] = useState<Page>('discover')
   const [query, setQuery] = useState('')
@@ -59,6 +66,9 @@ function App() {
   const [brokenPosters, setBrokenPosters] = useState<Record<number, boolean>>({})
   const watchlist = useWatchlist(user?.id ?? null, authStatus === 'loading')
   const { movies: savedMovies, setMovies: setSavedMovies } = watchlist
+  const watched = useWatchedMovies(user?.id ?? null, authStatus === 'loading')
+  const [watchedRating, setWatchedRating] = useState('8')
+  const [watchedReview, setWatchedReview] = useState('')
   const [watchlistOnly, setWatchlistOnly] = useState(false)
   const [activeMovie, setActiveMovie] = useState<Movie>(sampleMovies[1])
 
@@ -177,6 +187,28 @@ function App() {
     setShowJoin(true)
     setJoinCode(inviteCode.toUpperCase())
   }, [])
+
+  useEffect(() => {
+    if (!user) {
+      setProfileName(initialAccountName)
+      setProfileDraft(initialAccountName)
+      setProfileError('')
+      return
+    }
+    let active = true
+    void loadProfile(user.id)
+      .then((profile) => {
+        if (!active || !profile) return
+        setProfileName(profile.display_name || initialAccountName)
+        setProfileDraft(profile.display_name || initialAccountName)
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setProfileError(loadError instanceof Error ? loadError.message : 'Could not load your profile.')
+        }
+      })
+    return () => { active = false }
+  }, [user?.id])
 
   useEffect(() => {
     setCatalogPage(1)
@@ -383,6 +415,33 @@ function App() {
     setLanguage('all')
     setFreeOnly(false)
     setWatchlistOnly(false)
+  }
+
+  const saveProfileName = async () => {
+    if (!user) {
+      setAuthOpen(true)
+      setProfileError('Sign in to save profile changes.')
+      return
+    }
+    setProfileSaving(true)
+    setProfileError('')
+    try {
+      const profile = await updateProfile(user.id, profileDraft)
+      setProfileName(profile.display_name)
+      setProfileDraft(profile.display_name)
+      notify('Profile updated')
+    } catch (profileSaveError: unknown) {
+      setProfileError(profileSaveError instanceof Error ? profileSaveError.message : 'Could not update your profile.')
+    } finally {
+      setProfileSaving(false)
+    }
+  }
+
+  const saveActiveMovieWatched = async () => {
+    const rating = Math.min(10, Math.max(1, Number(watchedRating)))
+    if (!await watched.save(activeMovie, Number.isFinite(rating) ? rating : null, watchedReview)) return
+    setWatchedReview('')
+    notify(`Marked “${activeMovie.title}” as watched`)
   }
 
   const takeToRoom = (movie: Movie) => {
@@ -661,6 +720,7 @@ function App() {
 
   const nav = [
     { id: 'discover' as Page, label: 'Discover', icon: Compass },
+    { id: 'myscene' as Page, label: 'My scene', icon: UserRound },
     { id: 'rooms' as Page, label: 'Watch rooms', icon: Users },
     { id: 'music' as Page, label: 'Music lounge', icon: Music2 },
     { id: 'games' as Page, label: 'Game zone', icon: Gamepad2 },
@@ -826,6 +886,16 @@ function App() {
                     >
                       {savedIds.has(activeMovie.id) ? <Check size={16} /> : <Bookmark size={16} />}
                       {savedIds.has(activeMovie.id) ? 'In your list' : 'Save for later'}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => {
+                        setWatchedReview('')
+                        setPage('myscene')
+                      }}
+                    >
+                      <Check size={16} /> Mark watched
                     </button>
                   </div>
                 </div>
@@ -1075,6 +1145,149 @@ function App() {
                   <button type="button" onClick={watchlist.retry}>Try again</button>
                 </p>
               )}
+            </section>
+          )}
+
+          {page === 'myscene' && (
+            <section className="my-scene-page">
+              <div className="page-intro">
+                <div>
+                  <span className="eyebrow-mini">YOUR PERSONAL FILM JOURNAL</span>
+                  <h1>My <em>scene.</em></h1>
+                  <p>Your watched films, ratings, and the nights worth remembering.</p>
+                </div>
+                {!user && (
+                  <button type="button" className="primary-button" onClick={() => setAuthOpen(true)}>
+                    Sign in to sync <ChevronRight size={15} />
+                  </button>
+                )}
+              </div>
+
+              <div className="my-scene-grid">
+                <section className="scene-panel profile-panel" aria-labelledby="profile-heading">
+                  <span className="eyebrow-mini">YOUR PROFILE</span>
+                  <h2 id="profile-heading">The name on the marquee.</h2>
+                  <form
+                    className="profile-edit-form"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void saveProfileName()
+                    }}
+                  >
+                    <label htmlFor="scene-profile-name">Display name</label>
+                    <input
+                      id="scene-profile-name"
+                      autoComplete="nickname"
+                      maxLength={64}
+                      minLength={2}
+                      value={profileDraft}
+                      onChange={(event) => setProfileDraft(event.target.value)}
+                      disabled={!user || profileSaving}
+                    />
+                    <button type="submit" className="secondary-button" disabled={!user || profileSaving}>
+                      {profileSaving ? 'Saving…' : 'Save profile'}
+                    </button>
+                  </form>
+                  {!user && <p className="scene-hint">Sign in to save your profile and sync watched movies across devices.</p>}
+                  {profileError && <p className="scene-error" role="alert">{profileError}</p>}
+                  {watched.error && <p className="scene-error" role="alert">{watched.error}</p>}
+                </section>
+
+                <section className="scene-panel watched-panel" aria-labelledby="watched-heading">
+                  <div className="scene-section-heading">
+                    <div>
+                      <span className="eyebrow-mini">THE FILMS THAT STAY</span>
+                      <h2 id="watched-heading">Watched history</h2>
+                    </div>
+                    <span className="scene-count">{watched.movies.length} FILMS</span>
+                  </div>
+
+                  <form
+                    className="watched-add-form"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void saveActiveMovieWatched()
+                    }}
+                  >
+                    <div className="watched-selected-movie">
+                      {activeMovie.poster && <img src={activeMovie.poster} alt="" />}
+                      <div>
+                        <small>ADD TO YOUR HISTORY</small>
+                        <b>{activeMovie.title}</b>
+                        <span>{activeMovie.year} · {activeMovie.genre}</span>
+                      </div>
+                    </div>
+                    <label>
+                      Your rating
+                      <select
+                        value={watchedRating}
+                        onChange={(event) => setWatchedRating(event.target.value)}
+                      >
+                        {Array.from({ length: 10 }, (_, index) => String(index + 1)).map((rating) => (
+                          <option key={rating} value={rating}>{rating} / 10</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="watched-review-label">
+                      A note (optional)
+                      <textarea
+                        maxLength={1000}
+                        rows={2}
+                        value={watchedReview}
+                        onChange={(event) => setWatchedReview(event.target.value)}
+                        placeholder="What did you think?"
+                      />
+                    </label>
+                    <button type="submit" className="primary-button" disabled={watched.loading}>
+                      <Check size={15} /> Add to watched
+                    </button>
+                  </form>
+
+                  {watched.loading ? (
+                    <p className="scene-hint" role="status">Loading your watched history…</p>
+                  ) : watched.error ? (
+                    <p className="scene-error" role="alert">
+                      {watched.error}{' '}
+                      <button type="button" onClick={watched.retry}>Try again</button>
+                    </p>
+                  ) : watched.movies.length === 0 ? (
+                    <div className="empty-state scene-empty-state">
+                      <p>Your watched list is waiting for its opening scene.</p>
+                      <button type="button" className="secondary-button" onClick={() => setPage('discover')}>
+                        Find a film <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="watched-list">
+                      {watched.movies.map((entry) => (
+                        <article className="watched-entry" key={entry.movie.id}>
+                          {entry.movie.poster ? (
+                            <img src={entry.movie.poster} alt="" loading="lazy" />
+                          ) : (
+                            <div className="watched-poster-fallback"><Film size={19} /></div>
+                          )}
+                          <div className="watched-entry-copy">
+                            <b>{entry.movie.title}</b>
+                            <small>{entry.movie.year} · Watched {entry.watched_at || 'recently'}</small>
+                            {entry.rating !== null && (
+                              <span className="watched-rating"><Star size={13} fill="currentColor" /> {entry.rating}/10</span>
+                            )}
+                            {entry.review && <p>{entry.review}</p>}
+                          </div>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            aria-label={`Remove ${entry.movie.title} from watched history`}
+                            onClick={() => void watched.remove(entry.movie.id)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
             </section>
           )}
 
