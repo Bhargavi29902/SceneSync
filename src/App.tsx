@@ -31,6 +31,32 @@ import { useWatchedMovies } from './lib/useWatchedMovies'
 import { useGameProgress } from './lib/useGameProgress'
 import { loadProfile, updateProfile } from './lib/profile'
 
+type RoomMovieProvider = {
+  category: string
+  names: string[]
+}
+
+type RoomMoviePreview = {
+  cast: { name: string; character: string }[]
+  providers: RoomMovieProvider[]
+  watchLink: string | null
+  castError: string
+  providersError: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function getProviderNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((provider: unknown) =>
+    isRecord(provider) && typeof provider.provider_name === 'string'
+      ? [provider.provider_name]
+      : [],
+  )
+}
+
 function formatSeconds(sec: number): string {
   const mins = Math.floor(sec / 60)
   const rem = sec % 60
@@ -65,6 +91,10 @@ function App() {
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [catalogError, setCatalogError] = useState('')
   const [brokenPosters, setBrokenPosters] = useState<Record<number, boolean>>({})
+  const [roomMovieCandidate, setRoomMovieCandidate] = useState<Movie | null>(null)
+  const [roomMoviePreview, setRoomMoviePreview] = useState<RoomMoviePreview | null>(null)
+  const [roomMoviePreviewLoading, setRoomMoviePreviewLoading] = useState(false)
+  const [previewingRoomCreation, setPreviewingRoomCreation] = useState(false)
   const watchlist = useWatchlist(user?.id ?? null, authStatus === 'loading')
   const { movies: savedMovies, setMovies: setSavedMovies } = watchlist
   const watched = useWatchedMovies(user?.id ?? null, authStatus === 'loading')
@@ -90,6 +120,140 @@ function App() {
   const [copied, setCopied] = useState(false)
   const [shortlist, setShortlist] = useState<Movie[]>([sampleMovies[1], sampleMovies[5], sampleMovies[0]])
   const watchRoom = useWatchRoom(user?.id ?? null, accountName)
+  const tmdbKey = (import.meta.env.VITE_TMDB_API_KEY as string | undefined)?.trim()
+  const isTmdbV4Token = Boolean(tmdbKey && tmdbKey.startsWith('eyJ'))
+  const tmdbFetch = (path: string, params?: URLSearchParams, signal?: AbortSignal) => {
+    const queryParams = new URLSearchParams(params)
+    const headers: Record<string, string> = {}
+    if (tmdbKey) {
+      if (isTmdbV4Token) {
+        headers.Authorization = `Bearer ${tmdbKey}`
+      } else {
+        queryParams.set('api_key', tmdbKey)
+      }
+    }
+    const qs = queryParams.toString()
+    return fetch(`https://api.themoviedb.org/3/${path}${qs ? `?${qs}` : ''}`, { signal, headers })
+  }
+
+  useEffect(() => {
+    if (!roomMovieCandidate) return
+    let active = true
+    const emptyPreview: RoomMoviePreview = {
+      cast: [],
+      providers: [],
+      watchLink: null,
+      castError: '',
+      providersError: '',
+    }
+
+    setRoomMoviePreview(emptyPreview)
+    setRoomMoviePreviewLoading(true)
+    void (async () => {
+      try {
+        let tmdbMovieId = roomMovieCandidate.id
+        const isRemoteMovie = remoteMovies.some((movie) => movie.id === tmdbMovieId)
+        if (!isRemoteMovie) {
+          if (!tmdbKey) {
+            if (active) {
+              setRoomMoviePreview({
+                ...emptyPreview,
+                castError: 'Cast details require a TMDB connection.',
+                providersError: 'Streaming availability requires a TMDB connection.',
+              })
+            }
+            return
+          }
+
+          const searchParams = new URLSearchParams({ query: roomMovieCandidate.title })
+          if (/^\d{4}$/.test(roomMovieCandidate.year)) searchParams.set('year', roomMovieCandidate.year)
+          const searchResponse = await tmdbFetch('search/movie', searchParams)
+          if (!searchResponse.ok) throw new Error(`TMDB movie lookup failed (HTTP ${searchResponse.status}).`)
+          const searchData: unknown = await searchResponse.json()
+          const searchResults =
+            isRecord(searchData) && Array.isArray(searchData.results) ? searchData.results : []
+          const exactMatch = searchResults.find((result: unknown) =>
+            isRecord(result) &&
+            typeof result.title === 'string' &&
+            result.title.trim().toLowerCase() === roomMovieCandidate.title.trim().toLowerCase() &&
+            (roomMovieCandidate.year === 'TBA' ||
+              typeof result.release_date === 'string' && result.release_date.startsWith(roomMovieCandidate.year)),
+          )
+          if (!isRecord(exactMatch) || typeof exactMatch.id !== 'number') {
+            if (active) {
+              setRoomMoviePreview({
+                ...emptyPreview,
+                castError: 'TMDB could not match this curated title to its cast.',
+                providersError: 'TMDB could not match this curated title to streaming listings.',
+              })
+            }
+            return
+          }
+          tmdbMovieId = exactMatch.id
+        }
+
+        const [creditsResponse, providersResponse] = await Promise.all([
+          tmdbFetch(`movie/${tmdbMovieId}/credits`),
+          tmdbFetch(`movie/${tmdbMovieId}/watch/providers`),
+        ])
+        const nextPreview: RoomMoviePreview = { ...emptyPreview }
+
+        if (creditsResponse.ok) {
+          const creditsData: unknown = await creditsResponse.json()
+          if (isRecord(creditsData) && Array.isArray(creditsData.cast)) {
+            nextPreview.cast = creditsData.cast.flatMap((person: unknown) => {
+              if (!isRecord(person) || typeof person.name !== 'string') return []
+              return [{
+                name: person.name,
+                character: typeof person.character === 'string' ? person.character : '',
+              }]
+            }).slice(0, 6)
+          }
+        } else {
+          nextPreview.castError = `Cast information could not be loaded (HTTP ${creditsResponse.status}).`
+        }
+
+        if (providersResponse.ok) {
+          const providersData: unknown = await providersResponse.json()
+          const regionData =
+            isRecord(providersData) && isRecord(providersData.results)
+              ? providersData.results[region]
+              : undefined
+          if (isRecord(regionData)) {
+            nextPreview.watchLink = typeof regionData.link === 'string' ? regionData.link : null
+            const providerCategories: RoomMovieProvider[] = [
+              { category: 'Subscription', names: getProviderNames(regionData.flatrate) },
+              { category: 'Free', names: getProviderNames(regionData.free) },
+              { category: 'With ads', names: getProviderNames(regionData.ads) },
+              { category: 'Rent', names: getProviderNames(regionData.rent) },
+              { category: 'Buy', names: getProviderNames(regionData.buy) },
+            ]
+            nextPreview.providers = providerCategories.filter((provider) => provider.names.length > 0)
+          }
+        } else {
+          nextPreview.providersError =
+            `Streaming availability could not be loaded (HTTP ${providersResponse.status}).`
+        }
+
+        if (active) setRoomMoviePreview(nextPreview)
+      } catch (previewError: unknown) {
+        if (active) {
+          const message = previewError instanceof Error
+            ? previewError.message
+            : 'Could not load movie details.'
+          setRoomMoviePreview({
+            ...emptyPreview,
+            castError: message,
+            providersError: message,
+          })
+        }
+      } finally {
+        if (active) setRoomMoviePreviewLoading(false)
+      }
+    })()
+
+    return () => { active = false }
+  }, [roomMovieCandidate, remoteMovies, region, tmdbKey])
 
   useEffect(() => {
     if (watchRoom.room) {
@@ -146,23 +310,6 @@ function App() {
   const lumiMessagesRef = useRef<HTMLDivElement | null>(null)
   const roomMessagesRef = useRef<HTMLDivElement | null>(null)
   const catalogRef = useRef<HTMLDivElement | null>(null)
-
-  const tmdbKey = (import.meta.env.VITE_TMDB_API_KEY as string | undefined)?.trim()
-  const isTmdbV4Token = Boolean(tmdbKey && tmdbKey.startsWith('eyJ'))
-
-  const tmdbFetch = (path: string, params?: URLSearchParams, signal?: AbortSignal) => {
-    const queryParams = new URLSearchParams(params)
-    const headers: Record<string, string> = {}
-    if (tmdbKey) {
-      if (isTmdbV4Token) {
-        headers.Authorization = `Bearer ${tmdbKey}`
-      } else {
-        queryParams.set('api_key', tmdbKey)
-      }
-    }
-    const qs = queryParams.toString()
-    return fetch(`https://api.themoviedb.org/3/${path}${qs ? `?${qs}` : ''}`, { signal, headers })
-  }
 
   const notify = (text: string) => {
     setToast(text)
@@ -303,7 +450,11 @@ function App() {
             genre: genreIds.map((id) => genreLabels[id]).filter(Boolean).join(' · ') || 'Film',
             rating: Number(m.vote_average || 0).toFixed(1),
             runtime: 'Runtime varies',
-            poster: posterPath ? `https://image.tmdb.org/t/p/w500${posterPath}` : '',
+            poster: posterPath
+              ? `https://image.tmdb.org/t/p/w500${posterPath}`
+              : backdropPath
+                ? `https://image.tmdb.org/t/p/w500${backdropPath}`
+                : '',
             backdrop: backdropPath ? `https://image.tmdb.org/t/p/w1280${backdropPath}` : '',
             description: String(m.overview || 'No synopsis available.'),
             tag: 'GLOBAL CATALOGUE',
@@ -447,14 +598,60 @@ function App() {
   }
 
   const takeToRoom = (movie: Movie) => {
+    setPreviewingRoomCreation(false)
+    setRoomMovieCandidate(movie)
+  }
+
+  const closeRoomMoviePreview = () => {
+    setRoomMovieCandidate(null)
+    setPreviewingRoomCreation(false)
+  }
+
+  const addMovieToRoom = async () => {
+    const movie = roomMovieCandidate
+    if (!movie) return
+    if (previewingRoomCreation) {
+      if (supabase) {
+        if (!user) {
+          setAuthOpen(true)
+          setRoomFormError('Sign in before creating a real watch room.')
+          return
+        }
+        if (!newRoomName.trim()) {
+          setRoomFormError('Give your room a name first.')
+          return
+        }
+        if (!await watchRoom.create(newRoomName.trim(), newRoomPrivate, movie)) return
+        setRoomVote(null)
+        setShowCreateRoom(false)
+        notify('Your watch room is ready to invite others.')
+      } else {
+        const nextCode = `SCN-${Math.floor(100 + Math.random() * 900)}`
+        setRoomCode(nextCode)
+        setCopied(false)
+        setRoomVote(null)
+        setShowCreateRoom(false)
+        notify(`Local demo room ${nextCode} created. Configure Supabase for shared rooms.`)
+      }
+      setRoomMovieCandidate(null)
+      setPreviewingRoomCreation(false)
+      return
+    }
+
     if (watchRoom.room) {
       if (watchRoom.room.owner_id !== user?.id) {
         setRoomFormError('Only the room host can put a different film on the table.')
-      } else {
-        void chooseRoomMovie(movie)
+        setRoomMovieCandidate(null)
+        return
       }
+      if (!await watchRoom.selectMovie(movie)) return
+      setActiveMovie(movie)
+      setRoomVote(null)
+      setRoomFormError('')
       setRoomTab('Tonight')
       setPage('rooms')
+      setRoomMovieCandidate(null)
+      notify(`Switched tonight’s pick to “${movie.title}”`)
       return
     }
     setActiveMovie(movie)
@@ -462,6 +659,7 @@ function App() {
     setRoomVote(null)
     setRoomTab('Tonight')
     setPage('rooms')
+    setRoomMovieCandidate(null)
     notify(`“${movie.title}” is on the table`)
   }
 
@@ -515,19 +713,10 @@ function App() {
         setRoomFormError('Give your room a name first.')
         return
       }
-      if (!await watchRoom.create(newRoomName.trim(), newRoomPrivate, activeMovie)) return
-      setRoomVote(null)
-      setShowCreateRoom(false)
-      notify('Your watch room is ready to invite others.')
-      return
     }
 
-    const nextCode = `SCN-${Math.floor(100 + Math.random() * 900)}`
-    setRoomCode(nextCode)
-    setCopied(false)
-    setRoomVote(null)
-    setShowCreateRoom(false)
-    notify(`Local demo room ${nextCode} created. Configure Supabase for shared rooms.`)
+    setPreviewingRoomCreation(true)
+    setRoomMovieCandidate(activeMovie)
   }
 
   const copyRoomCode = async () => {
@@ -572,19 +761,6 @@ function App() {
     }
     setRoomMessages((v) => [...v, `You: ${roomMessage.trim()}`])
     setRoomMessage('')
-  }
-
-  const chooseRoomMovie = async (movie: Movie) => {
-    if (watchRoom.room && watchRoom.room.owner_id !== user?.id) {
-      setRoomFormError('Only the room host can change tonight’s movie.')
-      return
-    }
-    if (watchRoom.room && !await watchRoom.selectMovie(movie)) return
-    setActiveMovie(movie)
-    setRoomVote(null)
-    setRoomTab('Tonight')
-    setRoomFormError('')
-    notify(`Switched tonight’s pick to “${movie.title}”`)
   }
 
   const voteOnMovie = async (vote: -1 | 1) => {
@@ -737,6 +913,13 @@ function App() {
   ]
 
   const featuredBackdrop = activeMovie.backdrop || activeMovie.poster
+  const regionLabel = {
+    SG: 'Singapore',
+    IN: 'India',
+    US: 'United States',
+    GB: 'United Kingdom',
+    MY: 'Malaysia',
+  }[region] || region
   const progressPercent = currentTrack
     ? Math.min(100, Math.round((trackElapsed / currentTrack.seconds) * 100))
     : 0
@@ -919,7 +1102,7 @@ function App() {
                   <span className="eyebrow-mini">THE GOOD STUFF</span>
                   <h3>
                     {watchlistOnly ? 'Your saved' : 'Pick your next'}{' '}
-                    <em>{watchlistOnly ? 'films.' : 'obsession.'}</em>
+                    <em className="catalog-heading-accent">{watchlistOnly ? 'films.' : 'obsession.'}</em>
                   </h3>
                 </div>
                 <div className="catalog-tools">
@@ -996,7 +1179,7 @@ function App() {
                 <p className="integration-note">Loading titles from the global catalogue…</p>
               )}
               {catalogError && (
-                <p className="integration-note integration-error">{catalogError}</p>
+                <p className="integration-note" role="status">{catalogError}</p>
               )}
 
               <div className="catalog-tabs">
@@ -1487,11 +1670,17 @@ function App() {
                   {roomTab === 'Tonight' && (
                     <>
                       <div className="vote-feature">
-                        {activeMovie.poster ? (
-                          <img src={activeMovie.poster} alt={activeMovie.title} />
+                        {activeMovie.poster && !brokenPosters[activeMovie.id] ? (
+                          <img
+                            src={activeMovie.poster}
+                            alt={activeMovie.title}
+                            onError={() => setBrokenPosters((prev) => ({ ...prev, [activeMovie.id]: true }))}
+                          />
                         ) : (
                           <div className="poster-fallback vote-poster-fallback">
                             <Film size={20} />
+                            <strong>{activeMovie.title}</strong>
+                            <small>{activeMovie.year}</small>
                           </div>
                         )}
                         <div className="vote-details">
@@ -1576,7 +1765,7 @@ function App() {
                                 type="button"
                                 className="secondary-button"
                                 disabled={Boolean(watchRoom.room && watchRoom.room.owner_id !== user?.id)}
-                                onClick={() => void chooseRoomMovie(m)}
+                                onClick={() => takeToRoom(m)}
                               >
                                 Put on table
                               </button>
@@ -2203,6 +2392,138 @@ function App() {
         </footer>
       </main>
 
+      {roomMovieCandidate && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeRoomMoviePreview()
+          }}
+        >
+          <section
+            className="movie-preview-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="room-movie-preview-title"
+          >
+            <button
+              type="button"
+              className="icon-button movie-preview-close"
+              aria-label="Close movie details"
+              onClick={closeRoomMoviePreview}
+            >
+              <X size={17} />
+            </button>
+            <div className="movie-preview-poster">
+              {roomMovieCandidate.poster && !brokenPosters[roomMovieCandidate.id] ? (
+                <img
+                  src={roomMovieCandidate.poster}
+                  alt={`${roomMovieCandidate.title} poster`}
+                  onError={() => setBrokenPosters((prev) => ({
+                    ...prev,
+                    [roomMovieCandidate.id]: true,
+                  }))}
+                />
+              ) : (
+                <div
+                  className="poster-fallback"
+                  style={{
+                    background: `linear-gradient(155deg, ${roomMovieCandidate.accent || '#2b2836'} 0%, #15151b 88%)`,
+                  }}
+                >
+                  <Film size={22} />
+                  <strong>{roomMovieCandidate.title}</strong>
+                  <small>{roomMovieCandidate.year}</small>
+                </div>
+              )}
+            </div>
+            <div className="movie-preview-content">
+              <span className="eyebrow-mini">CHECK THE PICK</span>
+              <h2 id="room-movie-preview-title">{roomMovieCandidate.title}</h2>
+              <p className="movie-preview-meta">
+                {roomMovieCandidate.year} · {roomMovieCandidate.genre} · ★ {roomMovieCandidate.rating}
+              </p>
+              <p className="movie-preview-description">{roomMovieCandidate.description}</p>
+
+              <div className="movie-preview-section">
+                <h3>Cast</h3>
+                {roomMoviePreviewLoading ? (
+                  <p>Loading cast…</p>
+                ) : roomMoviePreview?.cast.length ? (
+                  <ul className="movie-preview-cast">
+                    {roomMoviePreview.cast.map((person, index) => (
+                      <li key={`${person.name}-${index}`}>
+                        <b>{person.name}</b>
+                        {person.character && <span>as {person.character}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>{roomMoviePreview?.castError || 'Cast information is not available.'}</p>
+                )}
+              </div>
+
+              <div className="movie-preview-section">
+                <h3>Where to watch · {regionLabel}</h3>
+                {roomMoviePreviewLoading ? (
+                  <p>Checking streaming services…</p>
+                ) : roomMoviePreview?.providers.length ? (
+                  <>
+                    <ul className="movie-preview-providers">
+                      {roomMoviePreview.providers.map((provider) => (
+                        <li key={provider.category}>
+                          <b>{provider.category}</b>
+                          <span>{provider.names.join(', ')}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {roomMoviePreview.watchLink && (
+                      <a
+                        className="movie-preview-watch-link"
+                        href={roomMoviePreview.watchLink}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        See all streaming options <ArrowUpRight size={13} />
+                      </a>
+                    )}
+                  </>
+                ) : (
+                  <p>
+                    {roomMoviePreview?.providersError ||
+                      `No streaming listings found for ${regionLabel}.`}
+                  </p>
+                )}
+              </div>
+
+              <div className="movie-preview-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={roomMoviePreviewLoading || Boolean(
+                    watchRoom.room && watchRoom.room.owner_id !== user?.id,
+                  )}
+                  onClick={() => void addMovieToRoom()}
+                >
+                  <Users size={15} />
+                  {previewingRoomCreation
+                    ? 'Create room'
+                    : watchRoom.room
+                      ? 'Put on the table'
+                      : 'Add to room'}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={closeRoomMoviePreview}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
       {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} />}
       {toast && (
         <div className="toast" role="status" aria-live="polite">
