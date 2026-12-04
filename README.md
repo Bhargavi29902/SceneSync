@@ -3,7 +3,7 @@
 
 **SceneSync** is a cinematic movie-night discovery app. It combines a TMDB-powered movie catalogue (when configured) with a curated fallback, a locally saved watchlist, Supabase-backed watch rooms (when configured), and local music, game, and Lumi previews.
 
-The current app is a client-side React application. Supabase email authentication and the initial user-data schema are available when configured. Watch rooms persist room membership, chat, movie selection, and votes, and use Supabase Realtime for presence and activity updates. Music playback, Lumi conversations, and game progress are not backed by a server yet.
+The current app is a client-side React application. Supabase email authentication and user-data features are available when configured. Watch rooms persist room membership, chat, movie selection, and votes, and use Supabase Realtime for presence and activity updates. Game rounds are playable, with progress saved locally for guests and to Supabase accounts when configured. Music playback and Lumi conversations remain local previews.
 
 ---
 
@@ -35,8 +35,8 @@ Play the included local movie-trivia and guessing rounds.
 - Poster Challenge
 - Actor Connections
 
-**Multiplayer experiences**
-- Game scores and XP are in-memory demo state; there is no multiplayer, persistence, or leaderboard backend.
+**Progress**
+- Completed rounds award XP and update games-played and correct-answer totals. Guest progress is saved in browser storage; signed-in progress is account-backed when the game-progress migration is applied. Multiplayer and leaderboards are not implemented.
 
 ---
 
@@ -55,7 +55,7 @@ Play the included local movie-trivia and guessing rounds.
 
 The current repository is a Vite single-page application. Movie data is fetched directly from TMDB when a key is configured; the sample catalogue is used otherwise. Watchlist storage uses browser `localStorage`. Other experiences are local previews and do not imply a connected backend.
 
-Supabase email authentication, owner-scoped profile and watched-movie tables, per-account watchlist syncing, profile display-name editing, watched history with ratings/reviews, and shared watch rooms are available when configured. Watch rooms support persistent room creation/joining, member-scoped chat and voting, and private Supabase Realtime presence. Playback synchronization and server-side AI are not configured.
+Supabase email authentication, owner-scoped profile and watched-movie tables, per-account watchlist and game-progress syncing, profile display-name editing, watched history with ratings/reviews, and shared watch rooms are available when configured and their migrations are applied. Game results are recorded through an authenticated database function; users can only read their own progress. Watch rooms support persistent room creation/joining, member-scoped chat and voting, and private Supabase Realtime presence. Playback synchronization and server-side AI are not configured.
 
 ---
 
@@ -80,7 +80,7 @@ SceneSync is being developed as a full-stack portfolio project, with features im
 | Collaborative movie rooms | Supabase-backed rooms, invite codes, chat, votes, and presence; requires setup |
 | AI recommendations | Local Lumi rules preview only |
 | Music Lounge | Sample queue and timer preview only |
-| Game Zone | Playable local rounds; no account-backed progress |
+| Game Zone | Playable rounds with local guest progress or account-backed XP and score totals; requires project setup for account sync |
 | Testing & deployment | Production build and CI build; no automated app tests yet |
 
 ## Development
